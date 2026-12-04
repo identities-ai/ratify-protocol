@@ -28,9 +28,9 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   external attestation is never sufficient evidence of release, and accepting
   a risk never waives a normative requirement. No wire object, signing
   transcript, verdict or release result changes. The envelope has its own
-  signing transcript and context and takes no code in the §4 registry. Shared
-  vectors and SDK support follow in later changes; until then no SDK supports
-  the envelope mechanisms and no deployment can make the claim.
+  signing transcript and context and takes no code in the §4 registry. Every
+  SDK is to implement the envelope mechanisms and the classification; the
+  shared vectors and those implementations follow in later changes.
 
 - Moved the Rust SDK and every crate built on it (C, the Swift and Kotlin FFI
   layer, the Python v2 native extension, the Rust examples and demos) to

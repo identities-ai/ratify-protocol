@@ -6,6 +6,21 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
 
 ---
 
+## v1.0.0-alpha.22 (unreleased)
+
+### Changed
+
+- Moved the Rust SDK and every crate built on it (C, the Python native
+  extension and the Rust demo) to `ed25519-dalek` 3.0 and `curve25519-dalek`
+  5.1, which fixes RUSTSEC-2026-0620 (incorrect scalar multiplication results
+  on the AVX-512 backend, which `curve25519-dalek` 4.1 selects only in nightly
+  builds). Ed25519 keys, signatures, canonical bytes and fixtures are
+  unchanged, and `verify_both` applies the same acceptance rules as before.
+- The Rust SDK, the C SDK and the Python native extension now need Rust 1.88
+  or newer to build the library, because `sha2` 0.11 (required by
+  `ed25519-dalek` 3) declares that minimum. Their library builds previously
+  needed Rust 1.85 at most.
+
 ## v1.0.0-alpha.21 (2026-10-29)
 
 A security fix for the v1 line in all five SDKs. No canonical bytes, fixture

@@ -46,18 +46,20 @@ export async function verifyEd25519Strict(sig: Uint8Array, msg: Uint8Array, pub:
 }
 
 /**
- * Replaces RFC 8032 signing in tests, which use it to produce the one output
- * the acceptance algorithm rejects (an identity nonce point). Never exported
- * from a package entry point.
+ * @internal Test hook: replaces the RFC 8032 output before the signer checks
+ * it, so tests can produce the one output the acceptance algorithm rejects
+ * (an identity nonce point). It receives the message and the signature,
+ * never key material. Never exported from a package entry point.
  */
-let ed25519SignForTesting: ((msg: Uint8Array, seed: Uint8Array) => Promise<Uint8Array>) | null = null;
+let ed25519OutputForTesting: ((msg: Uint8Array, signature: Uint8Array) => Promise<Uint8Array>) | null = null;
 
-/** @internal See ed25519SignForTesting. Pass null to remove. */
-export function setEd25519SignForTesting(sign: ((msg: Uint8Array, seed: Uint8Array) => Promise<Uint8Array>) | null): void {
-  ed25519SignForTesting = sign;
+/** @internal See ed25519OutputForTesting. Pass null to remove. */
+export function setEd25519OutputForTesting(replace: ((msg: Uint8Array, signature: Uint8Array) => Promise<Uint8Array>) | null): void {
+  ed25519OutputForTesting = replace;
 }
 
 /** RFC 8032 Ed25519 signing from a 32-byte seed. */
 export async function rfc8032SignAsync(msg: Uint8Array, seed: Uint8Array): Promise<Uint8Array> {
-  return ed25519SignForTesting ? ed25519SignForTesting(msg, seed) : signAsync(msg, seed);
+  const signature = await signAsync(msg, seed);
+  return ed25519OutputForTesting ? ed25519OutputForTesting(msg, signature) : signature;
 }

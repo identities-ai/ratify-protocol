@@ -4,12 +4,12 @@
 // at the signing step.
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { Point, signAsync, utils } from "@noble/ed25519";
+import { Point, signAsync, utils, verifyAsync } from "@noble/ed25519";
 import { sha512 } from "@noble/hashes/sha2.js";
 
 import { generateHybridKeypair, issueKeyRotationStatement, signBoth, signChallenge } from "../src/crypto.js";
 import type { KeyRotationStatement } from "../src/types.js";
-import { setEd25519SignForTesting, verifyEd25519Strict } from "../src/ed25519_strict.js";
+import { setEd25519OutputForTesting, verifyEd25519Strict } from "../src/ed25519_strict.js";
 import { v2ErrorClassOf } from "../src/errors_v2.js";
 import { decodeDelegationCertV2, signDelegationCertV2 } from "../src/protocol_v2_wire.js";
 import { corpusKeyPairs, load, unb64 } from "./v2/helpers.js";
@@ -38,7 +38,7 @@ async function identityNonceSign(msg: Uint8Array, seed: Uint8Array): Promise<Uin
   return new Uint8Array([...IDENTITY, ...le32((k * scalar) % L)]);
 }
 
-afterEach(() => setEd25519SignForTesting(null));
+afterEach(() => setEd25519OutputForTesting(null));
 
 test("the identity-nonce output satisfies the cofactorless equation and fails the acceptance algorithm", async () => {
   const seed = new Uint8Array(32).fill(0xa1);
@@ -54,7 +54,7 @@ test("the identity-nonce output satisfies the cofactorless equation and fails th
 
 test("v1 signing fails closed on an identity nonce point", async () => {
   const { privateKey } = await generateHybridKeypair();
-  setEd25519SignForTesting(identityNonceSign);
+  setEd25519OutputForTesting((msg) => identityNonceSign(msg, privateKey.ed25519));
   await assert.rejects(signBoth(new Uint8Array(8), privateKey), /acceptance algorithm/);
   await assert.rejects(signChallenge(new Uint8Array(32), 1_800_000_000, privateKey), /acceptance algorithm/);
 });
@@ -76,9 +76,8 @@ test("v1 key rotation leaves the statement unsigned when the new key's output is
     signature_old: { ...empty },
     signature_new: { ...empty },
   };
-  const newSeed = newKeys.privateKey.ed25519;
-  setEd25519SignForTesting((msg, seed) =>
-    seed.every((b, i) => b === newSeed[i]) ? identityNonceSign(msg, seed) : signAsync(msg, seed),
+  setEd25519OutputForTesting(async (msg, signature) =>
+    (await verifyAsync(signature, msg, newKeys.publicKey.ed25519)) ? identityNonceSign(msg, newKeys.privateKey.ed25519) : signature,
   );
   await assert.rejects(issueKeyRotationStatement(stmt, oldKeys.privateKey, newKeys.privateKey), /acceptance algorithm/);
   assert.deepEqual(stmt.signature_old, empty);
@@ -89,8 +88,9 @@ test("v2 in-process signing fails closed with invalid_signature on an identity n
   const keys = await corpusKeyPairs();
   const o = load("objects.json").objects.find((x: { name: string }) => x.name === "delegation_root_to_intermediate");
   const cert = decodeDelegationCertV2(unb64(o.wire_b64));
-  setEd25519SignForTesting(identityNonceSign);
-  const err = await signDelegationCertV2(cert, keys.get("root")!).then(() => null, (e: unknown) => e);
+  const root = keys.get("root")!;
+  setEd25519OutputForTesting((msg) => identityNonceSign(msg, root.privateKey.ed25519));
+  const err = await signDelegationCertV2(cert, root).then(() => null, (e: unknown) => e);
   assert.ok(err, "signing returned an object");
   assert.equal(v2ErrorClassOf(err), "invalid_signature");
 });

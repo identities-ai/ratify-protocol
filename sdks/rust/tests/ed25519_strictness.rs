@@ -16,7 +16,6 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use curve25519_dalek::constants::ED25519_BASEPOINT_POINT;
 use curve25519_dalek::edwards::{CompressedEdwardsY, EdwardsPoint};
 use curve25519_dalek::scalar::Scalar;
-use curve25519_dalek::traits::IsIdentity;
 use ratify_protocol::v2::reference::{
     verify_device_acknowledgement_test_only, DeviceAcknowledgementTestOnly, DeviceComponentTestOnly,
 };
@@ -163,6 +162,82 @@ fn identity() -> [u8; 32] {
     EdwardsPoint::default().compress().to_bytes()
 }
 
+/// A key and signature whose torsion parts can satisfy the cofactorless
+/// equation [S]B = R + [k]A, with that equation's result for the message.
+struct TorsionCase {
+    class: &'static str,
+    a: [u8; 32],
+    sig: [u8; 64],
+    cofactorless: bool,
+}
+
+/// Every small-order A with every small-order R (S = 0, so [S]B - [k]A is
+/// -[k]A), and every mixed-order A = aB + T_A with R = rB + T_R signed with
+/// a (so [S]B - [k]A is rB - [k]T_A). The equation holds exactly when the
+/// torsion part of R equals -[k]T_A; the expectation is computed from the
+/// curve arithmetic, not from a verifier.
+fn torsion_cases(message: &[u8]) -> Vec<TorsionCase> {
+    let torsion = torsion();
+    let a = Scalar::from_bytes_mod_order([0x33; 32]);
+    let r = Scalar::from_bytes_mod_order([0x44; 32]);
+    let mut cases = Vec::new();
+    for (i, t_a) in torsion.iter().enumerate() {
+        for (j, t_r) in torsion.iter().enumerate() {
+            let small_a = t_a.compress().to_bytes();
+            let small_r = t_r.compress().to_bytes();
+            let k = challenge(&small_r, &small_a, message);
+            cases.push(TorsionCase {
+                class: if j == 0 {
+                    "small-order A, identity R"
+                } else {
+                    "small-order A, small-order R"
+                },
+                a: small_a,
+                sig: sig(&small_r, &[0; 32]),
+                cofactorless: *t_r == -(k * t_a),
+            });
+            if i == 0 {
+                continue;
+            }
+            let mixed_a = (ED25519_BASEPOINT_POINT * a + t_a).compress().to_bytes();
+            let mixed_r = (ED25519_BASEPOINT_POINT * r + t_r).compress().to_bytes();
+            let k = challenge(&mixed_r, &mixed_a, message);
+            cases.push(TorsionCase {
+                class: if j == 0 {
+                    "mixed-order A, prime-order R"
+                } else {
+                    "mixed-order A, mixed-order R"
+                },
+                a: mixed_a,
+                sig: sig(&mixed_r, &(r + k * a).to_bytes()),
+                cofactorless: *t_r == -(k * t_a),
+            });
+        }
+    }
+    cases
+}
+
+/// Each class has cases the cofactorless equation accepts and cases it
+/// rejects, so the expectations are not vacuous.
+fn assert_both_outcomes(cases: &[TorsionCase]) {
+    for class in [
+        "small-order A, identity R",
+        "small-order A, small-order R",
+        "mixed-order A, prime-order R",
+        "mixed-order A, mixed-order R",
+    ] {
+        let results: Vec<bool> = cases
+            .iter()
+            .filter(|c| c.class == class)
+            .map(|c| c.cofactorless)
+            .collect();
+        assert!(
+            results.contains(&true) && results.contains(&false),
+            "{class}"
+        );
+    }
+}
+
 /// RFC 8032 Ed25519 signing from a 32-byte seed, computed from the curve
 /// arithmetic rather than through ed25519-dalek's signer.
 fn rfc8032_sign(seed: &[u8; 32], message: &[u8]) -> ([u8; 32], [u8; 64]) {
@@ -292,52 +367,23 @@ fn non_canonical_r_encoding_is_rejected_by_v1_and_v2() {
 }
 
 #[test]
-fn v2_rejects_weak_keys_that_satisfy_the_cofactorless_equation() {
+fn v2_rejects_torsion_cases_that_satisfy_the_cofactorless_equation() {
     let fx = fixture();
-    let id = identity();
-    let torsion = torsion();
-    let (mut small, mut mixed) = (Vec::new(), Vec::new());
-
-    // Small-order A with R = identity and S = 0: the equation holds exactly
-    // when [k]A is the identity.
-    for (i, t) in torsion.iter().enumerate() {
-        let a = t.compress().to_bytes();
-        let v1 = (challenge(&id, &a, &fx.message) * t).is_identity();
+    let cases = torsion_cases(&fx.message);
+    assert_both_outcomes(&cases);
+    for (i, c) in cases.iter().enumerate() {
         assert_eq!(
-            verify(&fx, a, sig(&id, &[0; 32])),
-            (v1, false, false),
-            "small A {i}"
+            verify(&fx, c.a, c.sig),
+            (c.cofactorless, false, false),
+            "{} {i}",
+            c.class
         );
-        small.push(v1);
-    }
-
-    // Mixed-order A = aB + T, signed with a: the equation holds exactly when
-    // [k]T is the identity.
-    let a = Scalar::from_bytes_mod_order([0x33; 32]);
-    let r = Scalar::from_bytes_mod_order([0x44; 32]);
-    let big_r = (ED25519_BASEPOINT_POINT * r).compress().to_bytes();
-    for (i, t) in torsion.iter().enumerate().skip(1) {
-        let big_a = (ED25519_BASEPOINT_POINT * a + t).compress().to_bytes();
-        let k = challenge(&big_r, &big_a, &fx.message);
-        let s = (r + k * a).to_bytes();
-        let v1 = (k * t).is_identity();
-        assert_eq!(
-            verify(&fx, big_a, sig(&big_r, &s)),
-            (v1, false, false),
-            "mixed A {i}"
-        );
-        mixed.push(v1);
     }
 
     // A non-canonical encoding of the identity as A.
+    let id = identity();
     let non_canonical = verify(&fx, NON_CANONICAL_IDENTITY, sig(&id, &[0; 32]));
     assert_eq!(non_canonical, (true, false, false));
-
-    // Both outcomes occur in each class, so the v1 expectations are not
-    // vacuous.
-    for results in [small, mixed] {
-        assert!(results.contains(&true) && results.contains(&false));
-    }
 }
 
 #[test]
@@ -415,30 +461,11 @@ fn offline_device_acknowledgement_uses_cofactorless_verification() {
     assert!(!accepts(id, sig(&NON_CANONICAL_IDENTITY, &[0; 32])));
     assert!(accepts(NON_CANONICAL_IDENTITY, sig(&id, &[0; 32])));
 
-    // Small-order and mixed-order A: accepted exactly when the cofactorless
-    // equation holds, and both outcomes occur in each class.
-    let (mut small, mut mixed) = (Vec::new(), Vec::new());
-    for (i, t) in torsion.iter().enumerate() {
-        let a = t.compress().to_bytes();
-        let expected = (challenge(&id, &a, &message) * t).is_identity();
-        assert_eq!(accepts(a, sig(&id, &[0; 32])), expected, "small A {i}");
-        small.push(expected);
-    }
-    let a = Scalar::from_bytes_mod_order([0x33; 32]);
-    let r = Scalar::from_bytes_mod_order([0x44; 32]);
-    let big_r = (ED25519_BASEPOINT_POINT * r).compress().to_bytes();
-    for (i, t) in torsion.iter().enumerate().skip(1) {
-        let big_a = (ED25519_BASEPOINT_POINT * a + t).compress().to_bytes();
-        let k = challenge(&big_r, &big_a, &message);
-        let expected = (k * t).is_identity();
-        assert_eq!(
-            accepts(big_a, sig(&big_r, &(r + k * a).to_bytes())),
-            expected,
-            "mixed A {i}"
-        );
-        mixed.push(expected);
-    }
-    for results in [small, mixed] {
-        assert!(results.contains(&true) && results.contains(&false));
+    // Torsion in A and R: accepted exactly when the cofactorless equation
+    // holds.
+    let cases = torsion_cases(&message);
+    assert_both_outcomes(&cases);
+    for (i, c) in cases.iter().enumerate() {
+        assert_eq!(accepts(c.a, c.sig), c.cofactorless, "{} {i}", c.class);
     }
 }

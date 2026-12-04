@@ -39,7 +39,7 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   `@noble/post-quantum` 0.6.1 to 0.7.1.** The public API and the published
   type declarations are unchanged. Supported runtimes are unchanged too: the
   SDK already required Node.js 20.19 or later through `@noble/post-quantum`,
-  and `@noble/hashes` now resolves to a single copy.
+  and the SDK lockfile now resolves `@noble/hashes` to a single copy.
 - **TypeScript: Ed25519 verification of non-canonical encodings.** Protocol
   v1 verification and the v2 reference device's acknowledgement check use the
   library's ZIP-215 mode, which accepts a non-canonical `R` or `A`. With

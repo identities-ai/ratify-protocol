@@ -12,8 +12,9 @@
 // strict (zip215: false, plus canonical prime-order checks) and never reach
 // this case.
 //
-// Only the holder of the signing key can build these signatures. Verifiers
-// that reject non-canonical encodings (Go, Python) reject all of them.
+// For a normally generated (prime-order) public key, only the holder of the
+// signing key can build these signatures. Verifiers that reject non-canonical
+// encodings (Go, Python) reject all of them.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Point, utils } from "@noble/ed25519";
@@ -56,7 +57,7 @@ async function signWithNoncanonicalR(seed: Uint8Array, hashed: Uint8Array): Prom
 const seed = new Uint8Array(32).fill(0x42);
 const EMPTY = new Uint8Array(0);
 
-test("v1 verifyBoth: a non-canonical R is hashed as encoded, and no signature verifies every message", async () => {
+test("v1 verifyBoth: non-canonical R is hashed as encoded; a challenge over empty input is rejected", async () => {
   const edPub = (await utils.getExtendedPublicKeyAsync(seed)).pointBytes;
   const ml = ml_dsa65.keygen(new Uint8Array(32).fill(0x43));
   const pub = { ed25519: edPub, ml_dsa_65: ml.publicKey };
@@ -70,7 +71,7 @@ test("v1 verifyBoth: a non-canonical R is hashed as encoded, and no signature ve
   assert.equal(await verifyBoth(msg, { ed25519: overEmpty, ml_dsa_65: mlSig }, pub), "Ed25519 signature invalid");
 });
 
-test("v2 reference device acknowledgement: a non-canonical R is hashed as encoded, and no signature verifies every message", async () => {
+test("v2 reference device acknowledgement: non-canonical R is hashed as encoded; a challenge over empty input is rejected", async () => {
   const edPub = (await utils.getExtendedPublicKeyAsync(seed)).pointBytes;
   const ack: DeviceAcknowledgementTestOnly = {
     logID: "device-log",

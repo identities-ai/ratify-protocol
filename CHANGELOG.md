@@ -29,6 +29,10 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   1.0.0-alpha.21 crate and keeps `curve25519-dalek` 4.1.3 until a v1 release
   moves it; its published wheels are built with stable Rust, so they never
   select the affected backend.
+- The Rust SDK, the C SDK and the Python v2 native extension now need Rust
+  1.88 or newer to build, because `sha2` 0.11 (required by `ed25519-dalek` 3)
+  declares that minimum. Their previous locked dependency graphs built on Rust
+  1.85 or older.
 
 ## v2.0.0-beta.1 (2026-10-30)
 

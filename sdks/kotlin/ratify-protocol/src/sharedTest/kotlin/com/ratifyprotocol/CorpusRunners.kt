@@ -29,6 +29,7 @@ object CorpusRunners {
         "external-signer.json" to { SigningVectors.externalSigner() },
         "archival.json" to ArchivalVectors::archival,
         "digest-functions.json" to ArchivalVectors::digestFunctions,
+        "ed25519-acceptance.json" to Ed25519AcceptanceVectors::run,
         "log-sequences.json" to LogsVectors::logSequences,
         "rotation-sequences.json" to LogsVectors::rotationSequences,
         "status-sequences.json" to StatusVectors::statusSequences,

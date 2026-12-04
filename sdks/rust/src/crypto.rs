@@ -345,9 +345,10 @@ pub(crate) mod test_hooks {
     use ed25519_dalek::SigningKey;
     use std::cell::Cell;
 
+    pub(crate) type Sign = fn(&SigningKey, &[u8]) -> [u8; 64];
+
     std::thread_local! {
-        pub(crate) static ED25519_SIGN: Cell<Option<fn(&SigningKey, &[u8]) -> [u8; 64]>> =
-            const { Cell::new(None) };
+        pub(crate) static ED25519_SIGN: Cell<Option<Sign>> = const { Cell::new(None) };
     }
 }
 

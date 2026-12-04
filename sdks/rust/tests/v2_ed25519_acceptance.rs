@@ -28,17 +28,30 @@ struct Case {
 
 #[test]
 fn v2_ed25519_acceptance_vectors() {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testvectors/v2/ed25519-acceptance.json");
-    let file: File = serde_json::from_slice(&fs::read(path).expect("read ed25519-acceptance.json")).expect("parse");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testvectors/v2/ed25519-acceptance.json");
+    let file: File = serde_json::from_slice(&fs::read(path).expect("read ed25519-acceptance.json"))
+        .expect("parse");
     assert!(!file.cases.is_empty());
     for c in &file.cases {
         let signable = STANDARD.decode(&c.signable_b64).unwrap();
         let object_type = V2ObjectType::from_code(c.object_type_code).expect("registered code");
-        assert_eq!(v2_signing_message(object_type, &signable), STANDARD.decode(&c.message_b64).unwrap(), "{}: M", c.name);
-        let result = verify_v2_statement_code(c.object_type_code, &signable, &c.signature, &c.public_key);
+        assert_eq!(
+            v2_signing_message(object_type, &signable),
+            STANDARD.decode(&c.message_b64).unwrap(),
+            "{}: M",
+            c.name
+        );
+        let result =
+            verify_v2_statement_code(c.object_type_code, &signable, &c.signature, &c.public_key);
         match (&result, c.valid) {
             (Ok(()), true) => {}
-            (Err(e), false) => assert_eq!(Some(e.class.as_str()), c.expected_error_class.as_deref(), "{}: {e:?}", c.name),
+            (Err(e), false) => assert_eq!(
+                Some(e.class.as_str()),
+                c.expected_error_class.as_deref(),
+                "{}: {e:?}",
+                c.name
+            ),
             _ => panic!("{}: valid={} got {result:?}", c.name, c.valid),
         }
     }

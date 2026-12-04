@@ -21,11 +21,26 @@ fn v2c_ed25519_acceptance_vectors() {
             continue;
         }
         let key = key_struct(&c["public_key"]);
-        let result = verify_statement(code, &signable, &b64(&c["signature"]["ed25519"]), &b64(&c["signature"]["ml_dsa_65"]), &key);
-        let want = if b(&c["valid"]) { "ok".to_string() } else { s(&c["expected_error_class"]) };
+        let result = verify_statement(
+            code,
+            &signable,
+            &b64(&c["signature"]["ed25519"]),
+            &b64(&c["signature"]["ml_dsa_65"]),
+            &key,
+        );
+        let want = if b(&c["valid"]) {
+            "ok".to_string()
+        } else {
+            s(&c["expected_error_class"])
+        };
         if class_of(&result) != want {
             failures.push(format!("{name}: got {}, want {want}", class_of(&result)));
         }
     }
-    assert!(failures.is_empty(), "{} case(s) failed:\n{}", failures.len(), failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "{} case(s) failed:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
 }

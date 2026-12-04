@@ -29,8 +29,8 @@ use ratify_c::{
     ratify_scopes_validate, ratify_session_token_mac_hex, ratify_session_token_sign_bytes_hex,
     ratify_string_free, ratify_transaction_receipt_sign_bytes_hex,
     ratify_transaction_receipt_verify_full, ratify_verify_bundle_opts_v2,
-    ratify_verify_challenge_signature,
-    ratify_verify_result_free, ratify_verify_result_identity_status, ratify_verify_result_is_valid,
+    ratify_verify_challenge_signature, ratify_verify_result_free,
+    ratify_verify_result_identity_status, ratify_verify_result_is_valid,
     ratify_verify_streamed_turn, ratify_witness_entry_sig_ed25519_hex,
     ratify_witness_entry_sig_ml_dsa_65_hex, ratify_witness_entry_sign_bytes_hex,
     ratify_witness_entry_verify, RatifyResourceContext, RatifyStatus, RatifyStreamContext,
@@ -1156,10 +1156,17 @@ unsafe fn run_witness_entry_fixture(fixture: &Fixture, failures: &mut Vec<String
 /// Challenge signature verification (SPEC §8.2, §8.2.1) through the C API
 /// succeeds exactly for the cases marked valid.
 unsafe fn run_ed25519_acceptance_fixture(fixture: &Fixture, failures: &mut Vec<String>) -> bool {
-    let cases = match fixture.ed25519_acceptance.as_ref().and_then(|b| b["cases"].as_array()) {
+    let cases = match fixture
+        .ed25519_acceptance
+        .as_ref()
+        .and_then(|b| b["cases"].as_array())
+    {
         Some(c) if !c.is_empty() => c,
         _ => {
-            failures.push(format!("[{}] ed25519_acceptance has no cases", fixture.name));
+            failures.push(format!(
+                "[{}] ed25519_acceptance has no cases",
+                fixture.name
+            ));
             return false;
         }
     };
@@ -1192,7 +1199,10 @@ unsafe fn run_ed25519_acceptance_fixture(fixture: &Fixture, failures: &mut Vec<S
         let err_s = read_err(err);
         let want = i32::from(c["valid"].as_bool().unwrap_or_default());
         if !matches!(st, RatifyStatus::RatifyOk) || valid != want {
-            failures.push(format!("[{}/{name}] valid={valid} want {want} ({err_s})", fixture.name));
+            failures.push(format!(
+                "[{}/{name}] valid={valid} want {want} ({err_s})",
+                fixture.name
+            ));
         }
     }
     failures.len() == before

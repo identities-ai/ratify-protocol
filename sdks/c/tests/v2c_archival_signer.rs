@@ -265,10 +265,10 @@ fn v2c_conformance_external_signer() {
         failures.len(),
         failures.join("\n")
     );
-    assert_eq!(cases.len(), 17, "external signer cases");
+    assert_eq!(cases.len(), 19, "external signer cases");
     let readme = readme_line("external-signer.json");
     assert!(
-        readme.contains("17 external signer cases"),
+        readme.contains("19 external signer cases"),
         "README row: {readme}"
     );
 }

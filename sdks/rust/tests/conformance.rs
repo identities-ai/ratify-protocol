@@ -7,7 +7,8 @@
 #[allow(deprecated)]
 use ratify_protocol::verify_streamed_turn;
 use ratify_protocol::{
-    base64_std_decode, challenge_sign_bytes_with_stream, delegation_sign_bytes, expand_scopes,
+    base64_std_decode, challenge_sign_bytes, challenge_sign_bytes_with_stream,
+    delegation_sign_bytes, expand_scopes, verify_challenge_signature, HybridSignature,
     hex_encode, key_rotation_sign_bytes, revocation_push_sign_bytes, revocation_sign_bytes,
     session_token_sign_bytes, transaction_receipt_sign_bytes, verify_bundle,
     verify_key_rotation_statement, verify_revocation_list, verify_revocation_push,
@@ -38,12 +39,29 @@ struct Fixture {
     witness_entry: Option<serde_json::Value>,
     session_token: Option<FixtureSessionToken>,
     transaction_receipt: Option<serde_json::Value>,
+    ed25519_acceptance: Option<Ed25519Acceptance>,
     #[serde(default)]
     timestamps: std::collections::HashMap<String, i64>,
     scope_input: Option<Vec<String>>,
     #[serde(default)]
     verifier_context: Option<FixtureVerifierContext>,
     expected: FixtureExpected,
+}
+
+#[derive(Debug, Deserialize)]
+struct Ed25519Acceptance {
+    cases: Vec<Ed25519AcceptanceCase>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Ed25519AcceptanceCase {
+    name: String,
+    public_key: HybridPublicKey,
+    challenge: String,
+    challenge_at: i64,
+    message: String,
+    signature: HybridSignature,
+    valid: bool,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -184,6 +202,20 @@ fn parse_pub(raw: &serde_json::Value) -> HybridPublicKey {
 
 fn identity_status_matches(got: &IdentityStatus, want: &str) -> bool {
     got.as_str() == want
+}
+
+/// Challenge signature verification (SPEC §8.2, §8.2.1) succeeds exactly
+/// for the cases marked valid.
+fn run_ed25519_acceptance_fixture(fx: &Fixture) {
+    let block = fx.ed25519_acceptance.as_ref().expect("ed25519_acceptance block");
+    assert!(!block.cases.is_empty(), "ed25519_acceptance has no cases");
+    for c in &block.cases {
+        let challenge = base64_std_decode(&c.challenge).expect("challenge base64");
+        let message = base64_std_decode(&c.message).expect("message base64");
+        assert_eq!(challenge_sign_bytes(&challenge, c.challenge_at), message, "{}: message", c.name);
+        let result = verify_challenge_signature(&challenge, c.challenge_at, &c.signature, &c.public_key);
+        assert_eq!(result.is_ok(), c.valid, "{}: {:?}", c.name, result);
+    }
 }
 
 fn run_verify_fixture(fx: &Fixture) {
@@ -655,6 +687,7 @@ fn run_all_fixtures() {
             "transaction_receipt" => run_transaction_receipt_fixture(&fx),
             "revocation_push" => run_revocation_push_fixture(&fx),
             "witness_entry" => run_witness_entry_fixture(&fx),
+            "ed25519_acceptance" => run_ed25519_acceptance_fixture(&fx),
             other => panic!("unknown fixture kind {:?}", other),
         }
         pass += 1;

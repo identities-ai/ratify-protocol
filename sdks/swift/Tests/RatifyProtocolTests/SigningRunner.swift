@@ -218,6 +218,6 @@ enum SigningRunner {
             t.check("external-signer", name, ok, detail)
         }
         t.finish([("external-signer", cases.count)])
-        precondition(cases.count == 17, "external signer cases")
+        precondition(cases.count == 19, "external signer cases")
     }
 }

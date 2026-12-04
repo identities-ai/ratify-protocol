@@ -24,12 +24,14 @@ from __future__ import annotations
 
 import hmac as stdlib_hmac
 import os
+from functools import lru_cache
 from hashlib import sha256
 from typing import Optional
 
 from cryptography.hazmat.primitives.asymmetric import ed25519
 from pqcrypto.sign import ml_dsa_65
 
+from . import _ed25519_strict
 from .canonical import canonical_json, hex_encode
 from .resource_path import (
     is_canonical_constraint_type,
@@ -281,10 +283,59 @@ def key_rotation_sign_bytes(stmt: KeyRotationStatement) -> bytes:
 # Hybrid sign / verify
 # ----------------------------------------------------------------------
 
+_ED25519_IDENTITY = b"\x01" + bytes(31)
+
+
+@lru_cache(maxsize=4096)
+def _ed25519_key_accepted(public_key: bytes) -> bool:
+    # A canonical non-identity prime-order point; cached because keys repeat
+    # and the pure-Python subgroup check costs milliseconds.
+    return _ed25519_strict.valid_prime_order_point(public_key)
+
+
+def _ed25519_verify_strict(public_key: bytes, msg: bytes, sig: bytes) -> bool:
+    """The Ed25519 acceptance algorithm of SPEC §8.2.1 (the same algorithm as
+    SPEC-v2 §2.2).
+
+    A must be a canonical non-identity prime-order point and S a canonical
+    scalar, then the cofactorless equation must hold. The library verifier
+    recomputes R' = [S]B - [k]A and accepts only when R's bytes equal the
+    canonical encoding of R'. With A in the prime-order subgroup, R' is in
+    it too, so an accepted R is a canonical prime-order point, and the
+    remaining requirement on R is that it is not the identity. The shared
+    vectors (``ed25519_acceptance.json``) pin every case.
+    """
+    public_key, sig = bytes(public_key), bytes(sig)
+    if len(public_key) != 32 or len(sig) != 64:
+        return False
+    if not _ed25519_strict.valid_canonical_scalar(sig[32:]) or sig[:32] == _ED25519_IDENTITY:
+        return False
+    if not _ed25519_key_accepted(public_key):
+        return False
+    try:
+        ed25519.Ed25519PublicKey.from_public_bytes(public_key).verify(sig, msg)
+    except Exception:
+        return False
+    return True
+
+
+def _rfc8032_sign(ed25519_seed: bytes, msg: bytes) -> bytes:
+    """RFC 8032 Ed25519 signing (tests replace it to produce the one output
+    the acceptance algorithm rejects)."""
+    return ed25519.Ed25519PrivateKey.from_private_bytes(ed25519_seed).sign(msg)
+
+
 def sign_both(msg: bytes, priv: HybridPrivateKey) -> HybridSignature:
-    """Produce a hybrid signature over `msg` with both component private keys."""
-    ed_priv = ed25519.Ed25519PrivateKey.from_private_bytes(priv.ed25519)
-    ed_sig = ed_priv.sign(msg)
+    """Produce a hybrid signature over `msg` with both component private keys.
+
+    Raises ValueError, emitting nothing, if RFC 8032 signing yields an
+    Ed25519 component the acceptance algorithm rejects (SPEC §8.1): an
+    identity nonce point, about 2^-252 per signing input.
+    """
+    ed_sig = _rfc8032_sign(priv.ed25519, msg)
+    ed_pub = ed25519.Ed25519PrivateKey.from_private_bytes(priv.ed25519).public_key().public_bytes_raw()
+    if not _ed25519_verify_strict(ed_pub, msg, ed_sig):
+        raise ValueError("Ed25519 signing produced a signature outside the acceptance algorithm; nothing was signed")
 
     # pqcrypto's ml_dsa_65.sign is randomized by default. Output verifies
     # cross-implementation regardless.
@@ -311,10 +362,7 @@ def verify_both(
     if len(sig.ml_dsa_65) != 3309:
         return f"ML-DSA-65 signature wrong length: {len(sig.ml_dsa_65)}"
 
-    try:
-        ed_pub = ed25519.Ed25519PublicKey.from_public_bytes(pub.ed25519)
-        ed_pub.verify(sig.ed25519, msg)
-    except Exception:
+    if not _ed25519_verify_strict(pub.ed25519, msg, sig.ed25519):
         return "Ed25519 signature invalid"
 
     try:

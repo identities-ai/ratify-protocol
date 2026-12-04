@@ -55,6 +55,11 @@ const CONSUMED: &[(&str, &str, &str)] = &[
         "\"digest-functions.json\"",
     ),
     (
+        "ed25519-acceptance.json",
+        "v2c_ed25519_acceptance.rs",
+        "\"ed25519-acceptance.json\"",
+    ),
+    (
         "evaluator-profiles.json",
         "v2c_objects.rs",
         "\"evaluator-profiles.json\"",

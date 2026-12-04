@@ -219,7 +219,7 @@ object SigningVectors {
             }
             t.check("external-signer", name, ok) { detail }
         }
-        check(cases.size == 17) { "external signer cases" }
+        check(cases.size == 19) { "external signer cases" }
         t.finish(listOf("external-signer" to cases.size))
     }
 

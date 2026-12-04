@@ -1,7 +1,7 @@
 //! Typed v2 signing transcripts for every registered object code
 //! (mirrors Go `crypto_v2.go`).
 
-use ed25519_dalek::{Signature as EdSignature, Signer as _, SigningKey, VerifyingKey};
+use ed25519_dalek::{Signature as EdSignature, SigningKey, VerifyingKey};
 use fips204::ml_dsa_65;
 use fips204::traits::{SerDes, Signer, Verifier};
 use sha2::{Digest, Sha256, Sha384};
@@ -134,7 +134,8 @@ pub(crate) fn sign_v2_message(
     context: &[u8],
     hedged: bool,
 ) -> V2Result<HybridSignature> {
-    let ed = SigningKey::from_bytes(seed).sign(message);
+    // The typed signer checks this output against §2.2 before it returns.
+    let ed = crate::crypto::rfc8032_sign(&SigningKey::from_bytes(seed), message);
     let ml_sig = if hedged {
         ml.try_sign(message, context)
     } else {
@@ -142,7 +143,7 @@ pub(crate) fn sign_v2_message(
     }
     .map_err(|e| V2Error::plain(format!("ML-DSA-65 v2 sign: {e}")))?;
     Ok(HybridSignature {
-        ed25519: ed.to_bytes().to_vec(),
+        ed25519: ed.to_vec(),
         ml_dsa_65: ml_sig.to_vec(),
     })
 }

@@ -1,11 +1,10 @@
 //! Ed25519 verification strictness at the public verify entry points.
 //!
-//! v1 `verify_both` uses RFC 8032 cofactorless verification (ed25519-dalek
-//! `verify`). v2 `verify_delegation_v2` and `verify_v2_message` check the
-//! encodings first (SPEC-v2: canonical, non-identity, prime-order A and R;
-//! canonical S) and then call `verify_strict`. The v2 offline-device
-//! reference checks component acknowledgements with cofactorless `verify`,
-//! like v1.
+//! v1 `verify_both` (SPEC §8.2.1) and v2 `verify_delegation_v2` and
+//! `verify_v2_message` (SPEC-v2 §2.2) apply the same acceptance algorithm:
+//! they check the encodings first (canonical, non-identity, prime-order A
+//! and R; canonical S) and then call `verify_strict`. The v2 offline-device
+//! reference checks component acknowledgements with cofactorless `verify`.
 //!
 //! Every case keeps a valid ML-DSA-65 half and changes only the Ed25519 half,
 //! so the Ed25519 verifier alone decides. The expected results pin each class
@@ -354,8 +353,8 @@ fn non_canonical_r_encoding_is_rejected_by_v1_and_v2() {
         .unwrap();
     assert_eq!(decoded.compress().to_bytes(), id);
     // Under the identity key, R = identity and S = 0 satisfy the cofactorless
-    // equation: v1 accepts the canonical R and rejects the non-canonical one.
-    assert_eq!(verify(&fx, id, sig(&id, &[0; 32])), (true, false, false));
+    // equation; the identity key is rejected with either R encoding.
+    assert_eq!(verify(&fx, id, sig(&id, &[0; 32])), (false, false, false));
     assert_eq!(
         verify(&fx, id, sig(&NON_CANONICAL_IDENTITY, &[0; 32])),
         (false, false, false)
@@ -363,14 +362,14 @@ fn non_canonical_r_encoding_is_rejected_by_v1_and_v2() {
 }
 
 #[test]
-fn v2_rejects_torsion_cases_that_satisfy_the_cofactorless_equation() {
+fn v1_and_v2_reject_torsion_cases_that_satisfy_the_cofactorless_equation() {
     let fx = fixture();
     let cases = torsion_cases(&fx.message);
     assert_both_outcomes(&cases);
     for (i, c) in cases.iter().enumerate() {
         assert_eq!(
             verify(&fx, c.a, c.sig),
-            (c.cofactorless, false, false),
+            (false, false, false),
             "{} A, {} R {i}",
             c.a_kind,
             c.r_kind
@@ -380,7 +379,7 @@ fn v2_rejects_torsion_cases_that_satisfy_the_cofactorless_equation() {
     // A non-canonical encoding of the identity as A.
     let id = identity();
     let non_canonical = verify(&fx, NON_CANONICAL_IDENTITY, sig(&id, &[0; 32]));
-    assert_eq!(non_canonical, (true, false, false));
+    assert_eq!(non_canonical, (false, false, false));
 }
 
 #[test]
@@ -452,7 +451,8 @@ fn offline_device_acknowledgement_uses_cofactorless_verification() {
     assert!(!accepts(off_curve, honest));
 
     // Identity A with R = identity and S = 0: the canonical R is accepted and
-    // the non-canonical R is rejected, as under v1.
+    // the non-canonical R is rejected, as under cofactorless RFC 8032
+    // verification.
     let id = identity();
     assert!(accepts(id, sig(&id, &[0; 32])));
     assert!(!accepts(id, sig(&NON_CANONICAL_IDENTITY, &[0; 32])));

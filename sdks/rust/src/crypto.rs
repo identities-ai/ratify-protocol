@@ -10,7 +10,7 @@
 #[cfg(not(feature = "std"))]
 use alloc::{format, string::String, string::ToString, vec::Vec};
 
-use ed25519_dalek::{Signature as EdSignature, Signer as _, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature as EdSignature, Signer as _, SigningKey, VerifyingKey};
 use fips204::ml_dsa_65;
 use fips204::traits::{SerDes, Signer as MlSigner, Verifier as MlVerifier};
 use hmac::{Hmac, Mac};
@@ -20,6 +20,7 @@ use crate::canonical::{
     encode_bytes_b64, encode_constraints, encode_hybrid_pub_key, encode_i32, encode_i64,
     encode_str, encode_str_array,
 };
+use crate::crypto_v2::{validate_ed_public_key, validate_ed_signature};
 use crate::resource_path::{validate_constraint_params, validate_resource_constraints};
 use crate::types::{
     DelegationCert, HybridPrivateKey, HybridPublicKey, HybridSignature, KeyRotationStatement,
@@ -328,12 +329,67 @@ pub fn key_rotation_sign_bytes(stmt: &KeyRotationStatement) -> Vec<u8> {
 // Hybrid sign / verify
 // ----------------------------------------------------------------------
 
+/// RFC 8032 Ed25519 signing. In this crate's unit tests only, the output can
+/// be replaced with the one the acceptance algorithm rejects (an identity
+/// nonce point), which no key can practically be made to produce.
+pub(crate) fn rfc8032_sign(key: &SigningKey, msg: &[u8]) -> [u8; 64] {
+    #[cfg(all(test, feature = "std"))]
+    if let Some(sign) = test_hooks::ED25519_SIGN.with(|hook| hook.get()) {
+        return sign(key, msg);
+    }
+    key.sign(msg).to_bytes()
+}
+
+#[cfg(all(test, feature = "std"))]
+pub(crate) mod test_hooks {
+    use ed25519_dalek::SigningKey;
+    use std::cell::Cell;
+
+    std::thread_local! {
+        pub(crate) static ED25519_SIGN: Cell<Option<fn(&SigningKey, &[u8]) -> [u8; 64]>> =
+            const { Cell::new(None) };
+    }
+}
+
+/// The Ed25519 acceptance algorithm of SPEC §8.2.1, the same algorithm as
+/// SPEC-v2 §2.2: canonical non-identity prime-order A and R and canonical S
+/// (the v2 checks), then the cofactorless equation (`verify_strict`).
+pub(crate) fn ed25519_verify_strict(public_key: &[u8], msg: &[u8], sig: &[u8]) -> Result<(), String> {
+    let invalid = |_| "Ed25519 signature invalid".to_string();
+    validate_ed_public_key(public_key).map_err(invalid)?;
+    validate_ed_signature(sig).map_err(invalid)?;
+    let key_bytes: [u8; 32] = public_key.try_into().map_err(|_| "Ed25519 signature invalid".to_string())?;
+    let key = VerifyingKey::from_bytes(&key_bytes).map_err(|_| "Ed25519 public key invalid".to_string())?;
+    let signature = EdSignature::from_slice(sig).map_err(|_| "Ed25519 signature invalid".to_string())?;
+    key.verify_strict(msg, &signature)
+        .map_err(|_| "Ed25519 signature invalid".to_string())
+}
+
+/// The signer-output rule (SPEC §8.1, SPEC-v2 §2.2): an RFC 8032 output is
+/// emitted only if the acceptance algorithm accepts it under the signer's own
+/// key. For a correctly derived key the only rejected output has the
+/// identity as its nonce point (about 2^-252 per signing input).
+pub(crate) fn check_ed25519_signer_output(key: &SigningKey, msg: &[u8], sig: &[u8; 64]) -> Result<(), String> {
+    ed25519_verify_strict(key.verifying_key().as_bytes(), msg, sig).map_err(|_| {
+        "Ed25519 signing produced a signature outside the acceptance algorithm; nothing was signed".to_string()
+    })
+}
+
 /// Produce a hybrid signature. Both components over identical `msg`.
+///
+/// # Panics
+///
+/// Panics, emitting nothing, if RFC 8032 signing yields an Ed25519
+/// component the acceptance algorithm rejects (SPEC §8.1): an identity nonce
+/// point, about 2^-252 per signing input.
 pub fn sign_both(msg: &[u8], priv_key: &HybridPrivateKey) -> HybridSignature {
     let mut ed_seed = zeroize::Zeroizing::new([0u8; 32]);
     ed_seed.copy_from_slice(&priv_key.ed25519()[..32]);
     let ed_sk = SigningKey::from_bytes(&ed_seed);
-    let ed_sig = ed_sk.sign(msg);
+    let ed_sig = rfc8032_sign(&ed_sk, msg);
+    if let Err(e) = check_ed25519_signer_output(&ed_sk, msg, &ed_sig) {
+        panic!("{e}");
+    }
 
     let mut ml_sk_bytes = zeroize::Zeroizing::new([0u8; ml_dsa_65::SK_LEN]);
     ml_sk_bytes.copy_from_slice(priv_key.ml_dsa_65());
@@ -342,12 +398,13 @@ pub fn sign_both(msg: &[u8], priv_key: &HybridPrivateKey) -> HybridSignature {
     let ml_sig = ml_sk.try_sign(msg, &[]).expect("ML-DSA-65 sign");
 
     HybridSignature {
-        ed25519: ed_sig.to_bytes().to_vec(),
+        ed25519: ed_sig.to_vec(),
         ml_dsa_65: ml_sig.to_vec(),
     }
 }
 
 /// Verify both components. Returns Ok iff both verify; Err with diagnostic.
+/// The Ed25519 component must pass the acceptance algorithm (SPEC §8.2.1).
 pub fn verify_both(
     msg: &[u8],
     sig: &HybridSignature,
@@ -378,15 +435,7 @@ pub fn verify_both(
         ));
     }
 
-    let mut ed_pk_bytes = [0u8; 32];
-    ed_pk_bytes.copy_from_slice(&pub_key.ed25519);
-    let ed_pk = VerifyingKey::from_bytes(&ed_pk_bytes)
-        .map_err(|_| "Ed25519 public key invalid".to_string())?;
-    let ed_sig = EdSignature::from_slice(&sig.ed25519)
-        .map_err(|_| "Ed25519 signature invalid".to_string())?;
-    ed_pk
-        .verify(msg, &ed_sig)
-        .map_err(|_| "Ed25519 signature invalid".to_string())?;
+    ed25519_verify_strict(&pub_key.ed25519, msg, &sig.ed25519)?;
 
     let mut ml_pk_bytes = [0u8; ml_dsa_65::PK_LEN];
     ml_pk_bytes.copy_from_slice(&pub_key.ml_dsa_65);
@@ -835,4 +884,93 @@ pub fn verify_session_token_e(
 
 pub fn verify_session_token(token: &SessionToken, session_secret: &[u8], now: i64) -> bool {
     verify_session_token_e(token, session_secret, now).is_ok()
+}
+
+#[cfg(all(test, feature = "std"))]
+mod ed25519_signer_output_tests {
+    use super::{check_ed25519_signer_output, hybrid_keypair_from_seeds, sign_both, test_hooks};
+    use crate::v2::signer::{sign_v2_statement_with_signer, LocalSignerV2};
+    use crate::v2::{V2Context, V2ObjectType, V2SignError};
+    use curve25519_dalek::constants::ED25519_BASEPOINT_POINT;
+    use curve25519_dalek::edwards::EdwardsPoint;
+    use curve25519_dalek::scalar::Scalar;
+    use ed25519_dalek::{Signer as _, SigningKey, Verifier as _};
+    use sha2::{Digest, Sha512};
+
+    /// The output of RFC 8032 signing if its nonce scalar were 0 mod L: R is
+    /// the identity and S = k*a. The cofactorless equation holds.
+    fn identity_nonce_sign(key: &SigningKey, msg: &[u8]) -> [u8; 64] {
+        let h = Sha512::digest(key.to_bytes());
+        let mut clamped: [u8; 32] = h[..32].try_into().unwrap();
+        clamped[0] &= 248;
+        clamped[31] &= 127;
+        clamped[31] |= 64;
+        let a = Scalar::from_bytes_mod_order(clamped);
+        assert_eq!((ED25519_BASEPOINT_POINT * a).compress().to_bytes(), key.verifying_key().to_bytes());
+        let r = EdwardsPoint::default().compress().to_bytes();
+        let mut kh = Sha512::new();
+        kh.update(r);
+        kh.update(key.verifying_key().as_bytes());
+        kh.update(msg);
+        let k = Scalar::from_bytes_mod_order_wide(&kh.finalize().into());
+        let mut out = [0u8; 64];
+        out[..32].copy_from_slice(&r);
+        out[32..].copy_from_slice((k * a).as_bytes());
+        out
+    }
+
+    /// Restores RFC 8032 signing when the test ends, even on panic.
+    struct IdentityNonceSigning;
+
+    impl IdentityNonceSigning {
+        fn install() -> Self {
+            test_hooks::ED25519_SIGN.with(|hook| hook.set(Some(identity_nonce_sign)));
+            IdentityNonceSigning
+        }
+    }
+
+    impl Drop for IdentityNonceSigning {
+        fn drop(&mut self) {
+            test_hooks::ED25519_SIGN.with(|hook| hook.set(None));
+        }
+    }
+
+    #[test]
+    fn identity_nonce_output_passes_cofactorless_verify_and_fails_the_check() {
+        let key = SigningKey::from_bytes(&[0xa1; 32]);
+        let msg = b"identity nonce";
+        let sig = identity_nonce_sign(&key, msg);
+        let ed_sig = ed25519_dalek::Signature::from_bytes(&sig);
+        assert!(key.verifying_key().verify(msg, &ed_sig).is_ok(), "construction must satisfy the cofactorless equation");
+        assert!(check_ed25519_signer_output(&key, msg, &sig).is_err());
+        assert!(check_ed25519_signer_output(&key, msg, &key.sign(msg).to_bytes()).is_ok());
+    }
+
+    #[test]
+    fn v1_signing_fails_closed_on_identity_nonce() {
+        let (_, private) = hybrid_keypair_from_seeds(&[0xa1; 32], &[0xb1; 32]);
+        let _hook = IdentityNonceSigning::install();
+        let result = std::panic::catch_unwind(|| sign_both(b"challenge bytes", &private));
+        assert!(result.is_err(), "sign_both emitted a signature with an identity nonce point");
+    }
+
+    #[test]
+    fn v2_local_signing_fails_closed_on_identity_nonce() {
+        let (public, private) = hybrid_keypair_from_seeds(&[0xa1; 32], &[0xb1; 32]);
+        let _hook = IdentityNonceSigning::install();
+        let signer = LocalSignerV2::new(&private).unwrap();
+        let result = sign_v2_statement_with_signer(
+            &V2Context::background(),
+            V2ObjectType::DelegationCertificate,
+            b"{}",
+            &signer,
+            &public,
+        );
+        match result {
+            Err(V2SignError::SignatureRejected(e)) => {
+                assert_eq!(e.class, crate::v2::V2ErrorClass::InvalidSignature)
+            }
+            other => panic!("typed local signing returned {other:?}"),
+        }
+    }
 }

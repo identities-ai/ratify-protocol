@@ -1,10 +1,11 @@
 //! C API conformance tests — validates the C FFI layer against the same
 //! canonical test vectors used by Go, TypeScript, Python, and Rust
-//! (79 as of alpha.16: adds resource_path, extension params, depth-8).
+//! (79 as of alpha.16: adds resource_path, extension params, depth-8; 82
+//! with the Ed25519 acceptance fixtures).
 //!
 //! Every fixture is loaded and exercised through the C API:
 //!
-//! - "verify"              — proof-bundle verification (62 fixtures)
+//! - "verify"              — proof-bundle verification (64 fixtures)
 //! - "scope"               — scope expansion + validation (2 fixtures)
 //! - "revocation"          — revocation list sign bytes + verify (1 fixture)
 //! - "revocation_push"     — revocation push sign bytes + sig hex + verify (1 fixture)
@@ -12,8 +13,9 @@
 //! - "session_token"       — token sign bytes, MAC, streamed-turn verify (5 fixtures)
 //! - "transaction_receipt" — receipt sign bytes + full verify (5 fixtures)
 //! - "witness_entry"       — witness entry sign bytes + sig hex + verify (1 fixture)
+//! - "ed25519_acceptance"  — challenge signature verify per case (1 fixture)
 //!
-//! 79/79 fixtures pass. cross_sdk_vectors.json is a separate byte-equivalence
+//! 82/82 fixtures pass. cross_sdk_vectors.json is a separate byte-equivalence
 //! corpus with a different schema; it is skipped here and exercised by the Go,
 //! TypeScript, Python, and Rust suites (the C FFI does not expose the
 //! bundle-hash-from-JSON entry point those cross-SDK checks need).
@@ -27,6 +29,7 @@ use ratify_c::{
     ratify_scopes_validate, ratify_session_token_mac_hex, ratify_session_token_sign_bytes_hex,
     ratify_string_free, ratify_transaction_receipt_sign_bytes_hex,
     ratify_transaction_receipt_verify_full, ratify_verify_bundle_opts_v2,
+    ratify_verify_challenge_signature,
     ratify_verify_result_free, ratify_verify_result_identity_status, ratify_verify_result_is_valid,
     ratify_verify_streamed_turn, ratify_witness_entry_sig_ed25519_hex,
     ratify_witness_entry_sig_ml_dsa_65_hex, ratify_witness_entry_sign_bytes_hex,
@@ -75,6 +78,7 @@ struct Fixture {
     session_token: Option<FixtureSessionToken>,
     transaction_receipt: Option<serde_json::Value>,
     witness_entry: Option<serde_json::Value>,
+    ed25519_acceptance: Option<serde_json::Value>,
     #[serde(default)]
     entities: Vec<FixtureEntity>,
     #[serde(default)]
@@ -1149,6 +1153,51 @@ unsafe fn run_witness_entry_fixture(fixture: &Fixture, failures: &mut Vec<String
     true
 }
 
+/// Challenge signature verification (SPEC §8.2, §8.2.1) through the C API
+/// succeeds exactly for the cases marked valid.
+unsafe fn run_ed25519_acceptance_fixture(fixture: &Fixture, failures: &mut Vec<String>) -> bool {
+    let cases = match fixture.ed25519_acceptance.as_ref().and_then(|b| b["cases"].as_array()) {
+        Some(c) if !c.is_empty() => c,
+        _ => {
+            failures.push(format!("[{}] ed25519_acceptance has no cases", fixture.name));
+            return false;
+        }
+    };
+    let before = failures.len();
+    for c in cases {
+        let name = c["name"].as_str().unwrap_or_default();
+        let mut challenge = Vec::new();
+        if !base64_decode(c["challenge"].as_str().unwrap_or_default(), &mut challenge) {
+            failures.push(format!("[{}/{name}] challenge base64", fixture.name));
+            continue;
+        }
+        let sig_c = c_string(&serde_json::to_string(&c["signature"]).unwrap());
+        let pub_c = c_string(&serde_json::to_string(&c["public_key"]).unwrap());
+        let mut valid: std::os::raw::c_int = -1;
+        let mut err: *mut std::os::raw::c_char = std::ptr::null_mut();
+        let st = ratify_verify_challenge_signature(
+            challenge.as_ptr(),
+            challenge.len(),
+            c["challenge_at"].as_i64().unwrap_or_default(),
+            std::ptr::null(),
+            0,
+            std::ptr::null(),
+            0,
+            0,
+            sig_c.as_ptr(),
+            pub_c.as_ptr(),
+            &mut valid,
+            &mut err,
+        );
+        let err_s = read_err(err);
+        let want = i32::from(c["valid"].as_bool().unwrap_or_default());
+        if !matches!(st, RatifyStatus::RatifyOk) || valid != want {
+            failures.push(format!("[{}/{name}] valid={valid} want {want} ({err_s})", fixture.name));
+        }
+    }
+    failures.len() == before
+}
+
 // ---------------------------------------------------------------------------
 // Main conformance test
 // ---------------------------------------------------------------------------
@@ -1172,6 +1221,7 @@ fn c_api_passes_all_verify_fixtures() {
                 "session_token" => run_session_token_fixture(fixture, &mut failures),
                 "transaction_receipt" => run_transaction_receipt_fixture(fixture, &mut failures),
                 "witness_entry" => run_witness_entry_fixture(fixture, &mut failures),
+                "ed25519_acceptance" => run_ed25519_acceptance_fixture(fixture, &mut failures),
                 other => {
                     failures.push(format!("[{}] unknown fixture kind: {other}", fixture.name));
                     false

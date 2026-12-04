@@ -37,7 +37,7 @@ ARCHIVAL_KINDS = ("proof_bundle", "delegation_certificate", "revocation_list", "
 def test_corpus_shape():
     assert len(ARCHIVAL["cases"]) == 19
     assert {c["kind"] for c in ARCHIVAL["cases"]} == set(ARCHIVAL_KINDS)
-    assert len(SIGNER["cases"]) == 17
+    assert len(SIGNER["cases"]) == 19
     assert len(DIGESTS["cases"]) == 25
 
 

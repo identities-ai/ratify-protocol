@@ -395,6 +395,7 @@ dependencies = [
  "fips204",
  "rand_core",
  "ratify-protocol",
+ "zeroize",
 ]
 
 [[package]]

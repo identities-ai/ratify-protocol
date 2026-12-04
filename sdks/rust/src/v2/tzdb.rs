@@ -1,6 +1,6 @@
 //! Pinned IANA time-zone database for Protocol v2 `time_window` evaluation.
 //!
-//! This is a std-only port of the Go reference behaviour: the embedded
+//! This is a port of the Go reference behaviour: the embedded
 //! Go-format `zoneinfo.zip` (IANA tzdata 2025c) is indexed like Go's
 //! `archive/zip`, zones are loaded with the same rules as the Go
 //! `internal/tzdbv2.Load`, TZif data is parsed exactly like
@@ -1100,6 +1100,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "std")]
     fn known_transition_and_rejected_names() {
         let ny = load_zone("America/New_York").expect("zone");
         // 2026-03-08 07:00 UTC is the US spring-forward instant.

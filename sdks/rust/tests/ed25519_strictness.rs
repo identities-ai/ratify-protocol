@@ -139,80 +139,75 @@ fn identity() -> [u8; 32] {
     EdwardsPoint::default().compress().to_bytes()
 }
 
-/// A key and signature whose torsion parts can satisfy the cofactorless
-/// equation [S]B = R + [k]A, with that equation's result for the message.
+/// The order of a point aB + T: the identity, small-order (a = 0),
+/// prime-order (T = identity) or mixed-order.
+const KINDS: [&str; 4] = ["identity", "small-order", "prime-order", "mixed-order"];
+
+fn kind(scalar: Scalar, torsion_index: usize) -> &'static str {
+    KINDS[usize::from(scalar != Scalar::ZERO) * 2 + usize::from(torsion_index != 0)]
+}
+
+/// A key and signature built from torsion components, with the result of
+/// the cofactorless equation [S]B = R + [k]A for the message.
 struct TorsionCase {
-    class: &'static str,
+    a_kind: &'static str,
+    r_kind: &'static str,
     a: [u8; 32],
     sig: [u8; 64],
     cofactorless: bool,
 }
 
-/// Every small-order A with every small-order R (S = 0, so [S]B - [k]A is
-/// -[k]A), and every mixed-order A = aB + T_A with R = rB + T_R signed with
-/// a (so [S]B - [k]A is rB - [k]T_A). The equation holds exactly when the
-/// torsion part of R equals -[k]T_A; the expectation is computed from the
-/// curve arithmetic, not from a verifier. The scalars are fixed, and
-/// `assert_both_outcomes` checks that they give both results for the message.
+/// A = aB + T_A and R = rB + T_R with S = r + [k]a, for every torsion point
+/// T_A and T_R and with a and r each either 0 or a fixed scalar. Then
+/// [S]B - [k]A = rB - [k]T_A, so the equation holds exactly when
+/// T_R = -[k]T_A. The expectation is computed from the curve arithmetic, not
+/// from a verifier. Honest signatures (prime-order A and R) are left out.
 fn torsion_cases(message: &[u8]) -> Vec<TorsionCase> {
     let torsion = torsion();
-    let a = Scalar::from_bytes_mod_order([0x33; 32]);
-    let r = Scalar::from_bytes_mod_order([0x55; 32]);
+    let a_scalars = [Scalar::ZERO, Scalar::from_bytes_mod_order([0x33; 32])];
+    let r_scalars = [Scalar::ZERO, Scalar::from_bytes_mod_order([0x44; 32])];
     let mut cases = Vec::new();
-    for (i, t_a) in torsion.iter().enumerate() {
-        for (j, t_r) in torsion.iter().enumerate() {
-            let small_a = t_a.compress().to_bytes();
-            let small_r = t_r.compress().to_bytes();
-            let k = challenge(&small_r, &small_a, message);
-            cases.push(TorsionCase {
-                class: if j == 0 {
-                    "small-order A, identity R"
-                } else {
-                    "small-order A, small-order R"
-                },
-                a: small_a,
-                sig: sig(&small_r, &[0; 32]),
-                cofactorless: *t_r == -(k * t_a),
-            });
-            if i == 0 {
-                continue;
+    for a in a_scalars {
+        for (i, t_a) in torsion.iter().enumerate() {
+            let big_a = (ED25519_BASEPOINT_POINT * a + t_a).compress().to_bytes();
+            for r in r_scalars {
+                for (j, t_r) in torsion.iter().enumerate() {
+                    let (a_kind, r_kind) = (kind(a, i), kind(r, j));
+                    if a_kind == "prime-order" && r_kind == "prime-order" {
+                        continue;
+                    }
+                    let big_r = (ED25519_BASEPOINT_POINT * r + t_r).compress().to_bytes();
+                    let k = challenge(&big_r, &big_a, message);
+                    cases.push(TorsionCase {
+                        a_kind,
+                        r_kind,
+                        a: big_a,
+                        sig: sig(&big_r, &(r + k * a).to_bytes()),
+                        cofactorless: *t_r == -(k * t_a),
+                    });
+                }
             }
-            let mixed_a = (ED25519_BASEPOINT_POINT * a + t_a).compress().to_bytes();
-            let mixed_r = (ED25519_BASEPOINT_POINT * r + t_r).compress().to_bytes();
-            let k = challenge(&mixed_r, &mixed_a, message);
-            cases.push(TorsionCase {
-                class: if j == 0 {
-                    "mixed-order A, prime-order R"
-                } else {
-                    "mixed-order A, mixed-order R"
-                },
-                a: mixed_a,
-                sig: sig(&mixed_r, &(r + k * a).to_bytes()),
-                cofactorless: *t_r == -(k * t_a),
-            });
         }
     }
     cases
 }
 
-/// Each class has cases the cofactorless equation accepts and cases it
-/// rejects, so the expectations are not vacuous.
+/// For each kind of A and each kind of R, some cases satisfy the cofactorless
+/// equation and some do not, so the expectations are not vacuous.
 fn assert_both_outcomes(cases: &[TorsionCase]) {
-    for class in [
-        "small-order A, identity R",
-        "small-order A, small-order R",
-        "mixed-order A, prime-order R",
-        "mixed-order A, mixed-order R",
-    ] {
-        let results: Vec<bool> = cases
+    for kind in KINDS {
+        let by_a: Vec<bool> = cases
             .iter()
-            .filter(|c| c.class == class)
+            .filter(|c| c.a_kind == kind)
             .map(|c| c.cofactorless)
             .collect();
-        assert!(
-            results.contains(&true) && results.contains(&false),
-            "{class}"
-        );
+        let by_r: Vec<bool> = cases
+            .iter()
+            .filter(|c| c.r_kind == kind)
+            .map(|c| c.cofactorless)
+            .collect();
+        assert!(by_a.contains(&true) && by_a.contains(&false), "{kind} A");
+        assert!(by_r.contains(&true) && by_r.contains(&false), "{kind} R");
     }
 }
 
@@ -289,7 +284,13 @@ fn torsion_cases_follow_the_cofactorless_equation() {
     let cases = torsion_cases(&fx.message);
     assert_both_outcomes(&cases);
     for (i, c) in cases.iter().enumerate() {
-        assert_eq!(verify(&fx, c.a, c.sig), c.cofactorless, "{} {i}", c.class);
+        assert_eq!(
+            verify(&fx, c.a, c.sig),
+            c.cofactorless,
+            "{} A, {} R {i}",
+            c.a_kind,
+            c.r_kind
+        );
     }
 
     // A non-canonical encoding of the identity as A.

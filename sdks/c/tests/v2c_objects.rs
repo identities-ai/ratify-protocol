@@ -17,8 +17,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use ratify_c::*;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256, Sha384};
-use sha3::digest::{ExtendableOutput, Update, XofReader};
-use sha3::Shake256;
+use shake::{ExtendableOutput, Update, XofReader};
+use shake::Shake256;
 use v2c_common::*;
 
 fn shake256_64(input: &[u8]) -> Vec<u8> {

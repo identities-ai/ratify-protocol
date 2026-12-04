@@ -75,7 +75,7 @@ If you cloned the repo and want to run `python -m pytest` against the committed 
 cd sdks/python
 python -m venv .venv && source .venv/bin/activate
 pip install -e '.[dev]'              # installs ratify-protocol + cryptography + pqcrypto + pytest
-python -m pytest tests/              # runs 79/79 conformance fixtures (Protocol v1)
+python -m pytest tests/              # runs 116/116 conformance fixtures (Protocol v1)
 ```
 
 If `pqcrypto` fails to install (typical on older pip), upgrade pip first:

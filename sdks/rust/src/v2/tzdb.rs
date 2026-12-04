@@ -1021,16 +1021,7 @@ pub fn load_zone(name: &str) -> Result<Arc<Zone>, TzError> {
     {
         return Ok(Arc::clone(z));
     }
-    let index = index().as_ref().map_err(Clone::clone)?;
-    let entry = match index.get(name) {
-        Some(e) if !name.is_empty() && name != "Local" && !e.is_dir => e,
-        _ => {
-            return Err(TzError::new(format!(
-                "time zone {name:?} is not in IANA tzdata {TZDB_VERSION}"
-            )))
-        }
-    };
-    let data = zip_read(ZONEINFO_ZIP, name, entry)?;
+    let data = zone_tzif(name)?;
     let zone = parse_tzif(name, &data).map_err(|e| {
         TzError::new(format!(
             "time zone {name:?} in IANA tzdata {TZDB_VERSION} is unreadable: {e}"
@@ -1042,6 +1033,22 @@ pub fn load_zone(name: &str) -> Result<Arc<Zone>, TzError> {
             .entry(name.to_string())
             .or_insert_with(|| Arc::new(zone)),
     ))
+}
+
+/// Returns the TZif bytes of the named zone in the embedded database, under
+/// the same name rules as [`load_zone`]: exact, case-sensitive archive names
+/// only, never `""`, `"Local"` or a directory.
+pub fn zone_tzif(name: &str) -> Result<Vec<u8>, TzError> {
+    let index = index().as_ref().map_err(Clone::clone)?;
+    let entry = match index.get(name) {
+        Some(e) if !name.is_empty() && name != "Local" && !e.is_dir => e,
+        _ => {
+            return Err(TzError::new(format!(
+                "time zone {name:?} is not in IANA tzdata {TZDB_VERSION}"
+            )))
+        }
+    };
+    zip_read(ZONEINFO_ZIP, name, entry)
 }
 
 /// Names of all entries in the embedded archive that [`load_zone`] accepts

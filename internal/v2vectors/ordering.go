@@ -9,6 +9,7 @@ import (
 	"time"
 
 	ratify "github.com/identities-ai/ratify-protocol/v2"
+	"github.com/identities-ai/ratify-protocol/v2/internal/timewindowcases"
 )
 
 type expectedChallengeJSON struct {
@@ -1114,6 +1115,43 @@ func (g *gen) terminalScenarios() []scenario {
 	zoneCase("time_window_no_further_offset_change",
 		"Asia/Tokyo has no DST footer rule and no transition after 1951; at 23:30 JST on 2040-12-31 the window 00:00-23:44 ends at 23:45 JST (2040-12-31T14:45:00Z) with no offset cap",
 		"Asia/Tokyo", "00:00", "23:44", utc(2040, time.December, 31, 14, 30), utc(2040, time.December, 31, 14, 45))
+	// The shared cross-SDK time_window cases (internal/timewindowcases),
+	// which are also the v1 fixtures constraint_time_window_*.json: DST
+	// gaps and repeated hours, midnight wraps, local days that differ from
+	// the UTC day, unusual offsets, and names that are not zones. Like
+	// zoneCase, status is fresh for an hour, so an allowed case's horizon is
+	// the window's own contribution. Spellings the v2 grammar rejects as
+	// malformed have no case here.
+	for _, c := range timewindowcases.Cases {
+		if c.V1Only {
+			continue
+		}
+		now := c.Now
+		certs := g.chain(chainSpec{leafCons: []ratify.ConstraintV2{{Type: ratify.ConstraintTimeWindow, Start: c.Start, End: c.End, TZ: c.TZ}},
+			leafIssued: now - 3600, leafExpires: now + 86400, rootIssued: now - 3600, rootExpires: now + 86400})
+		rootList := g.zoneStatusFixture("status_root", g.k("root").ID, now)
+		intermediateList := g.zoneStatusFixture("status_intermediate", g.k("intermediate").ID, now)
+		out := allow()
+		switch {
+		case c.UnknownZone:
+			out = constraintOut("constraint_unverifiable", 0)
+		case !c.Allowed:
+			out = constraintOut("constraint_denied", 0)
+		}
+		add(g.terminal("time_window_"+c.Name, c.Description, certs, out, func(s *scenario) {
+			session := g.fixtureSessionContext(agent)
+			_, s.bundle, _ = g.bundle(bundleSpec{agent: agent, certs: certs, session: session, challengeAt: now - 10})
+			s.expected.IssuedAt, s.expected.ExpiresAt = now-10, now+290
+			s.now = now
+			s.evidence = map[string]statusProviderJSON{
+				rootID: evidenceBatch(g.object(rootList)), intermediateID: evidenceBatch(g.object(intermediateList)),
+			}
+			s.out.StatusEvidence = []EvidenceJSON{g.evidence(rootList), g.evidence(intermediateList)}
+			if c.Allowed {
+				s.out.AllowValidUntil = c.AllowValidUntil
+			}
+		}))
+	}
 	geo := ratify.ConstraintV2{Type: ratify.ConstraintGeoCircle, Params: map[string]any{"lat_microdegrees": 0, "lon_microdegrees": 0, "radius_mm": 1000}}
 	add(g.terminal("geo_circle_unregistered_in_v2", "geo_circle is not in the v2 registry and fails closed as constraint_unknown", g.chain(chainSpec{leafCons: []ratify.ConstraintV2{geo}}),
 		constraintOut("constraint_unknown", 0), nil))

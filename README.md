@@ -270,7 +270,7 @@ git clone https://github.com/identities-ai/ratify-protocol
 cd ratify-protocol/sdks/typescript
 npm install
 npm test
-# → all tests pass (79/79 v1 fixtures and the testvectors/v2 corpus)
+# → all tests pass (116/116 v1 fixtures and the testvectors/v2 corpus)
 ```
 
 To use the v2 prerelease in your project, pin it exactly (it is published
@@ -324,7 +324,7 @@ Or to run the conformance suite yourself:
 git clone https://github.com/identities-ai/ratify-protocol
 cd ratify-protocol/sdks/rust
 cargo test
-# → test result: ok (all 79 v1 fixtures and the testvectors/v2 corpus)
+# → test result: ok (all 116 v1 fixtures and the testvectors/v2 corpus)
 ```
 
 ---
@@ -447,7 +447,7 @@ Both signers must produce identical bytes from the same logical input. JSON is u
 - UTF-8 with `\u` escapes only where mandatory
 - Numbers as integers when integer-valued, no trailing zeros otherwise (v1); integers only in v2, where floating-point values and negative zero are rejected
 
-The canonicalizer is hand-written in every SDK and produces byte-identical output across Go, TypeScript, Python, Rust, and C/C++. The 79 v1 fixtures and the `testvectors/v2` corpus verify this on every CI run.
+The canonicalizer is hand-written in every SDK and produces byte-identical output across Go, TypeScript, Python, Rust, and C/C++. The 116 v1 fixtures and the `testvectors/v2` corpus verify this on every CI run.
 
 Spec: [`SPEC.md`](SPEC.md) §6 (canonical JSON) and §7 (`delegationSignBytes` / `challengeSignBytes`) for v1; [`SPEC-v2-ANNEX-A.md`](SPEC-v2-ANNEX-A.md) for v2.
 
@@ -508,7 +508,7 @@ The [`docs/AGENT_TO_AGENT.md`](docs/AGENT_TO_AGENT.md) guide shows how these com
 
 ## Cross-language interop
 
-The 79 fixtures in `testvectors/v1/` are the canonical Protocol v1 conformance set. **Any implementation in any language that passes all 79 is byte-for-byte interoperable with the v1 reference.** This is the contract. (The directory also contains `cross_sdk_vectors.json`, a separate byte-equivalence corpus used by the NxN cross-SDK matrix; it is not one of the 79 canonical fixtures.) For Protocol v2 the contract is every file in [`testvectors/v2/`](testvectors/v2/README.md), and each SDK also verifies the cross-SDK fixtures every other SDK produces; the per-SDK record is [`docs/V2_REFERENCE_COMPATIBILITY.md`](docs/V2_REFERENCE_COMPATIBILITY.md).
+The 116 fixtures in `testvectors/v1/` are the canonical Protocol v1 conformance set. **Any implementation in any language that passes all 116 is byte-for-byte interoperable with the v1 reference.** This is the contract. (The directory also contains `cross_sdk_vectors.json`, a separate byte-equivalence corpus used by the NxN cross-SDK matrix; it is not one of the 79 canonical fixtures.) For Protocol v2 the contract is every file in [`testvectors/v2/`](testvectors/v2/README.md), and each SDK also verifies the cross-SDK fixtures every other SDK produces; the per-SDK record is [`docs/V2_REFERENCE_COMPATIBILITY.md`](docs/V2_REFERENCE_COMPATIBILITY.md).
 
 | Implementation | Language | Conformance (`main`) | Install (pinned version) |
 |---|---|---|---|

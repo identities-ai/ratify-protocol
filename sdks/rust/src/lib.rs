@@ -15,7 +15,8 @@
 //!
 //! Disable the default `std` feature to use this crate without the standard
 //! library. An `alloc` crate is required. I/O, `SystemTime`, and `serde_json`
-//! support are only available with `std`.
+//! support are only available with `std`. So is the embedded time-zone
+//! database: without `std`, every v1 `time_window` constraint fails closed.
 
 #![cfg_attr(not(feature = "std"), no_std)]
 extern crate alloc;

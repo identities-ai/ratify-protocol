@@ -12,8 +12,8 @@ use crate::types::{
 };
 
 use alloc::collections::BTreeMap;
-use chrono::{DateTime, Utc};
-use chrono_tz::Tz;
+use jiff::tz::TimeZone;
+use jiff::Timestamp;
 
 /// Run every Constraint on cert against the caller-supplied VerifierContext.
 /// Return `Ok(())` iff all pass; an error string otherwise.
@@ -188,33 +188,26 @@ pub(crate) fn evaluate_constraint(
             let start =
                 parse_hhmm(&c.start).ok_or_else(|| format!("bad start time: {}", c.start))?;
             let end = parse_hhmm(&c.end).ok_or_else(|| format!("bad end time: {}", c.end))?;
-            let zone: Tz =
-                c.tz.parse()
-                    .map_err(|_| format!("unknown timezone \"{}\"", c.tz))?;
-            let utc = DateTime::<Utc>::from_timestamp(now_sec, 0)
-                .ok_or_else(|| "time_window: invalid now_sec".to_string())?;
-            let local = utc.with_timezone(&zone);
-            let cur = (local.format("%H").to_string().parse::<i32>().unwrap_or(0)) * 60
-                + local.format("%M").to_string().parse::<i32>().unwrap_or(0);
+            let zone =
+                pinned_zone(&c.tz).ok_or_else(|| format!("unknown timezone \"{}\"", c.tz))?;
+            let local = Timestamp::from_second(now_sec)
+                .map_err(|_| "time_window: invalid now_sec".to_string())?
+                .to_zoned_datetime(zone);
+            let (hour, minute) = (i32::from(local.hour()), i32::from(local.minute()));
+            let cur = hour * 60 + minute;
             if start <= end {
                 if cur < start || cur > end {
                     return Err(format!(
-                        "current {} outside [{}, {}] {}",
-                        local.format("%H:%M"),
-                        c.start,
-                        c.end,
-                        c.tz
+                        "current {:02}:{:02} outside [{}, {}] {}",
+                        hour, minute, c.start, c.end, c.tz
                     ));
                 }
             } else {
                 // Wrapping window (e.g. 22:00 to 06:00).
                 if cur < start && cur > end {
                     return Err(format!(
-                        "current {} outside wrapped [{}, {}] {}",
-                        local.format("%H:%M"),
-                        c.start,
-                        c.end,
-                        c.tz
+                        "current {:02}:{:02} outside wrapped [{}, {}] {}",
+                        hour, minute, c.start, c.end, c.tz
                     ));
                 }
             }
@@ -332,6 +325,23 @@ fn point_in_polygon(lat: f64, lon: f64, poly: &[[f64; 2]]) -> bool {
         j = i;
     }
     inside
+}
+
+/// Loads an IANA zone from the pinned tzdata release the crate embeds for
+/// Protocol v2 (`v2::tzdb`, IANA 2025c), never from the host's zone files.
+/// Names match exactly and case-sensitively; `""`, `"Local"`, directories
+/// and anything else that is not a zone in that release fail closed.
+#[cfg(feature = "std")]
+fn pinned_zone(name: &str) -> Option<TimeZone> {
+    let data = crate::v2::tzdb::zone_tzif(name).ok()?;
+    TimeZone::tzif(name, &data).ok()
+}
+
+/// Without `std` the crate embeds no time-zone database, so every
+/// `time_window` fails closed.
+#[cfg(not(feature = "std"))]
+fn pinned_zone(_name: &str) -> Option<TimeZone> {
+    None
 }
 
 pub(crate) fn parse_hhmm(s: &str) -> Option<i32> {

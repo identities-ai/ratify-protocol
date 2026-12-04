@@ -27,6 +27,10 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
 
 ## v2.0.0-beta.2 (2026-11-06)
 
+- Raised the Python SDK's minimum `cryptography` version to 50.0, which
+  excludes releases with published security advisories.
+- Release and CI builds use Go 1.27.4, which fixes a `net/http` server crash
+  (GO-2026-6859) reachable from the `ratify-verifier` HTTP server.
 - Added hand-written Swift and Kotlin Protocol v2 APIs over a private Rust
   UniFFI layer, including typed signing, the live verifier, Part B store
   interfaces, receipt publication and release, and separate reference test

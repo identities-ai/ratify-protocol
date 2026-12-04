@@ -550,8 +550,10 @@ def issue_key_rotation_statement(
     new_priv: HybridPrivateKey,
 ) -> None:
     bytes_to_sign = key_rotation_sign_bytes(stmt)
-    stmt.signature_old = sign_both(bytes_to_sign, old_priv)
-    stmt.signature_new = sign_both(bytes_to_sign, new_priv)
+    signature_old = sign_both(bytes_to_sign, old_priv)
+    signature_new = sign_both(bytes_to_sign, new_priv)
+    stmt.signature_old = signature_old
+    stmt.signature_new = signature_new
 
 
 def verify_key_rotation_statement(stmt: KeyRotationStatement) -> bool:

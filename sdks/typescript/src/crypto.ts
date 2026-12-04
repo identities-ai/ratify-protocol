@@ -617,8 +617,10 @@ export async function issueKeyRotationStatement(
   newPrivateKey: HybridPrivateKey,
 ): Promise<void> {
   const bytes = keyRotationSignBytes(stmt);
-  stmt.signature_old = await signBoth(bytes, oldPrivateKey);
-  stmt.signature_new = await signBoth(bytes, newPrivateKey);
+  const signatureOld = await signBoth(bytes, oldPrivateKey);
+  const signatureNew = await signBoth(bytes, newPrivateKey);
+  stmt.signature_old = signatureOld;
+  stmt.signature_new = signatureNew;
 }
 
 /**

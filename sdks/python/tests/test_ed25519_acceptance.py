@@ -8,7 +8,14 @@ from pathlib import Path
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
-from ratify_protocol import crypto, generate_hybrid_keypair, sign_both, sign_challenge
+from ratify_protocol import (
+    KeyRotationStatement,
+    crypto,
+    generate_hybrid_keypair,
+    issue_key_rotation_statement,
+    sign_both,
+    sign_challenge,
+)
 
 L = 2**252 + 27742317777372353535851937790883648493
 IDENTITY = b"\x01" + bytes(31)
@@ -44,6 +51,26 @@ def test_v1_signing_fails_closed_on_identity_nonce(monkeypatch):
         sign_both(b"challenge bytes", priv)
     with pytest.raises(ValueError, match="acceptance algorithm"):
         sign_challenge(bytes(32), 1800000000, priv)
+
+
+def test_v1_key_rotation_leaves_the_statement_unsigned_when_the_new_key_fails(monkeypatch):
+    # The old-key signature must not be written while the new-key signature
+    # is refused: the caller never holds a half-signed statement.
+    old_pub, old_priv = generate_hybrid_keypair()
+    new_pub, new_priv = generate_hybrid_keypair()
+    stmt = KeyRotationStatement(
+        version=1, old_id="old", old_pub_key=old_pub, new_id="new",
+        new_pub_key=new_pub, rotated_at=1800000000, reason="routine",
+    )
+    library_sign = crypto._rfc8032_sign
+    monkeypatch.setattr(
+        crypto, "_rfc8032_sign",
+        lambda seed, msg: (_identity_nonce_sign if seed == new_priv.ed25519 else library_sign)(seed, msg),
+    )
+    with pytest.raises(ValueError, match="acceptance algorithm"):
+        issue_key_rotation_statement(stmt, old_priv, new_priv)
+    assert stmt.signature_old.ed25519 == b"" and stmt.signature_old.ml_dsa_65 == b""
+    assert stmt.signature_new.ed25519 == b"" and stmt.signature_new.ml_dsa_65 == b""
 
 
 def test_v1_helper_is_a_copy_of_the_v2_helper():

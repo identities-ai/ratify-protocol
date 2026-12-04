@@ -5,7 +5,7 @@
 //!
 //! Every fixture is loaded and exercised through the C API:
 //!
-//! - "verify"              — proof-bundle verification (64 fixtures)
+//! - "verify"              - proof-bundle verification (64 fixtures)
 //! - "scope"               — scope expansion + validation (2 fixtures)
 //! - "revocation"          — revocation list sign bytes + verify (1 fixture)
 //! - "revocation_push"     — revocation push sign bytes + sig hex + verify (1 fixture)
@@ -13,7 +13,7 @@
 //! - "session_token"       — token sign bytes, MAC, streamed-turn verify (5 fixtures)
 //! - "transaction_receipt" — receipt sign bytes + full verify (5 fixtures)
 //! - "witness_entry"       — witness entry sign bytes + sig hex + verify (1 fixture)
-//! - "ed25519_acceptance"  — challenge signature verify per case (1 fixture)
+//! - "ed25519_acceptance"  - challenge signature verify per case (1 fixture)
 //!
 //! 82/82 fixtures pass. cross_sdk_vectors.json is a separate byte-equivalence
 //! corpus with a different schema; it is skipped here and exercised by the Go,

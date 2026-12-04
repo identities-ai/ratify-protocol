@@ -668,8 +668,10 @@ pub fn issue_key_rotation_statement(
     new_priv: &HybridPrivateKey,
 ) {
     let bytes = key_rotation_sign_bytes(stmt);
-    stmt.signature_old = sign_both(&bytes, old_priv);
-    stmt.signature_new = sign_both(&bytes, new_priv);
+    let signature_old = sign_both(&bytes, old_priv);
+    let signature_new = sign_both(&bytes, new_priv);
+    stmt.signature_old = signature_old;
+    stmt.signature_new = signature_new;
 }
 
 pub fn verify_key_rotation_statement(stmt: &KeyRotationStatement) -> Result<(), String> {
@@ -889,7 +891,11 @@ pub fn verify_session_token(token: &SessionToken, session_secret: &[u8], now: i6
 
 #[cfg(all(test, feature = "std"))]
 mod ed25519_signer_output_tests {
-    use super::{check_ed25519_signer_output, hybrid_keypair_from_seeds, sign_both, test_hooks};
+    use super::{
+        check_ed25519_signer_output, hybrid_keypair_from_seeds, issue_key_rotation_statement,
+        sign_both, test_hooks,
+    };
+    use crate::types::{HybridSignature, KeyRotationStatement};
     use crate::v2::signer::{sign_v2_statement_with_signer, LocalSignerV2};
     use crate::v2::{V2Context, V2ObjectType, V2SignError};
     use curve25519_dalek::constants::ED25519_BASEPOINT_POINT;
@@ -953,6 +959,43 @@ mod ed25519_signer_output_tests {
         let _hook = IdentityNonceSigning::install();
         let result = std::panic::catch_unwind(|| sign_both(b"challenge bytes", &private));
         assert!(result.is_err(), "sign_both emitted a signature with an identity nonce point");
+    }
+
+    /// Identity-nonce output for the key with seed 0xa2 only.
+    fn identity_nonce_for_second_key(key: &SigningKey, msg: &[u8]) -> [u8; 64] {
+        if key.to_bytes() == [0xa2; 32] {
+            identity_nonce_sign(key, msg)
+        } else {
+            key.sign(msg).to_bytes()
+        }
+    }
+
+    #[test]
+    fn v1_key_rotation_leaves_the_statement_unsigned_when_the_new_key_fails() {
+        // The old-key signature must not be written while the new-key
+        // signature is refused: the caller never holds a half-signed statement.
+        let (old_pub, old_priv) = hybrid_keypair_from_seeds(&[0xa1; 32], &[0xb1; 32]);
+        let (new_pub, new_priv) = hybrid_keypair_from_seeds(&[0xa2; 32], &[0xb2; 32]);
+        let empty = HybridSignature { ed25519: vec![], ml_dsa_65: vec![] };
+        let mut stmt = KeyRotationStatement {
+            version: 1,
+            old_id: "old".into(),
+            old_pub_key: old_pub,
+            new_id: "new".into(),
+            new_pub_key: new_pub,
+            rotated_at: 1_800_000_000,
+            reason: "routine".into(),
+            signature_old: empty.clone(),
+            signature_new: empty.clone(),
+        };
+        test_hooks::ED25519_SIGN.with(|hook| hook.set(Some(identity_nonce_for_second_key)));
+        let _restore = IdentityNonceSigning;
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            issue_key_rotation_statement(&mut stmt, &old_priv, &new_priv)
+        }));
+        assert!(result.is_err(), "rotation signing emitted a signature with an identity nonce point");
+        assert_eq!(stmt.signature_old, empty);
+        assert_eq!(stmt.signature_new, empty);
     }
 
     #[test]

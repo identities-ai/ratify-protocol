@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { Point, signAsync, utils } from "@noble/ed25519";
 import { sha512 } from "@noble/hashes/sha2.js";
 
-import { generateHybridKeypair, signBoth, signChallenge } from "../src/crypto.js";
+import { generateHybridKeypair, issueKeyRotationStatement, signBoth, signChallenge } from "../src/crypto.js";
+import type { KeyRotationStatement } from "../src/types.js";
 import { setEd25519SignForTesting, verifyEd25519Strict } from "../src/ed25519_strict.js";
 import { v2ErrorClassOf } from "../src/errors_v2.js";
 import { decodeDelegationCertV2, signDelegationCertV2 } from "../src/protocol_v2_wire.js";
@@ -56,6 +57,32 @@ test("v1 signing fails closed on an identity nonce point", async () => {
   setEd25519SignForTesting(identityNonceSign);
   await assert.rejects(signBoth(new Uint8Array(8), privateKey), /acceptance algorithm/);
   await assert.rejects(signChallenge(new Uint8Array(32), 1_800_000_000, privateKey), /acceptance algorithm/);
+});
+
+test("v1 key rotation leaves the statement unsigned when the new key's output is refused", async () => {
+  // The old-key signature must not be written while the new-key signature is
+  // refused: the caller never holds a half-signed statement.
+  const oldKeys = await generateHybridKeypair();
+  const newKeys = await generateHybridKeypair();
+  const empty = { ed25519: new Uint8Array(0), ml_dsa_65: new Uint8Array(0) };
+  const stmt: KeyRotationStatement = {
+    version: 1,
+    old_id: "old",
+    old_pub_key: oldKeys.publicKey,
+    new_id: "new",
+    new_pub_key: newKeys.publicKey,
+    rotated_at: 1_800_000_000,
+    reason: "routine",
+    signature_old: { ...empty },
+    signature_new: { ...empty },
+  };
+  const newSeed = newKeys.privateKey.ed25519;
+  setEd25519SignForTesting((msg, seed) =>
+    seed.every((b, i) => b === newSeed[i]) ? identityNonceSign(msg, seed) : signAsync(msg, seed),
+  );
+  await assert.rejects(issueKeyRotationStatement(stmt, oldKeys.privateKey, newKeys.privateKey), /acceptance algorithm/);
+  assert.deepEqual(stmt.signature_old, empty);
+  assert.deepEqual(stmt.signature_new, empty);
 });
 
 test("v2 in-process signing fails closed with invalid_signature on an identity nonce point", async () => {

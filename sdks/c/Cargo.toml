@@ -89,7 +89,7 @@ sha3 = "0.10"
 # An emulated external signing provider for the external-signer tests
 # (a provider is outside the SDK; these never sign through the ABI).
 fips204 = "0.4.6"
-ed25519-dalek = "2"
+ed25519-dalek = "3.0"
 rand_core = "0.6"
 # Self dev-dependency: turns on the test-only panic hook for integration
 # tests. Under resolver 2 it does not leak into normal or release builds.

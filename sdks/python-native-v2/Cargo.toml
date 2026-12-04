@@ -18,6 +18,6 @@ pyo3 = { version = "0.29", features = ["extension-module", "abi3-py310"] }
 ratify-protocol = { path = "../rust" }
 # Pinned to the versions the Rust core resolves, so the extension signs with the
 # same constant-time ML-DSA-65 and Ed25519 implementations.
-ed25519-dalek = { version = "=2.2.0", features = ["zeroize"] }
+ed25519-dalek = { version = "=3.0.0", features = ["zeroize"] }
 fips204 = "=0.4.6"
 zeroize = "1"

@@ -8,7 +8,7 @@
 // including the POSIX TZ footer rule used past the last transition and the
 // period bounds Go reports for it, because the allow horizon depends on them.
 
-import { sha256 } from "@noble/hashes/sha2";
+import { sha256 } from "@noble/hashes/sha2.js";
 
 import { TZDATA_2025C_ZIP_BASE64, TZDATA_2025C_ZIP_SHA256 } from "./tzdata_2025c.js";
 

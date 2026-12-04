@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sha384 } from "@noble/hashes/sha2";
+import { sha384 } from "@noble/hashes/sha2.js";
 
 import { v2ErrorClassOf } from "../../src/errors_v2.js";
 import { canonicalJSONV2, hexOf } from "../../src/json_v2.js";

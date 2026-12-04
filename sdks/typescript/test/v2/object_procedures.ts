@@ -3,8 +3,8 @@
 // procedure_by_kind). Key names resolve through the supplied key map.
 
 import assert from "node:assert/strict";
-import { sha256, sha384 } from "@noble/hashes/sha2";
-import { shake256 } from "@noble/hashes/sha3";
+import { sha256, sha384 } from "@noble/hashes/sha2.js";
+import { shake256 } from "@noble/hashes/sha3.js";
 
 import { challengeClaimDigestV2, protocolClaimIDV2 } from "../../src/challenge_claim_v2.js";
 import { deriveKeyIDV2, v2MLDSAContext, v2SigningMessage, type HybridKeyPairV2 } from "../../src/crypto_v2.js";

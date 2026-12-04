@@ -1,5 +1,5 @@
 // Protocol v2 replay identifiers are separate from v1 challenge-store keys.
-import { sha256, sha384 } from "@noble/hashes/sha2";
+import { sha256, sha384 } from "@noble/hashes/sha2.js";
 import { classified, v2Classify, v2Errorf } from "./errors_v2.js";
 import type { V2ChallengeClaim } from "./claim_store_v2.js";
 

@@ -1,7 +1,7 @@
 // Protocol v2 verifier-owned context policy and its post-claim assessment.
 // Port of context_policy_v2.go.
 
-import { sha384 } from "@noble/hashes/sha2";
+import { sha384 } from "@noble/hashes/sha2.js";
 
 import { bytesEqual, canonicalJSONV2, hexOf, isWellFormedString } from "./json_v2.js";
 import type { ProofBundleV2 } from "./protocol_v2_wire.js";

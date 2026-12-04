@@ -9,8 +9,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getPublicKeyAsync, signAsync } from "@noble/ed25519";
-import { sha384 } from "@noble/hashes/sha2";
-import { shake256 } from "@noble/hashes/sha3";
+import { sha384 } from "@noble/hashes/sha2.js";
+import { shake256 } from "@noble/hashes/sha3.js";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 
 import { hybridKeypairFromSeeds } from "../../src/crypto.js";

@@ -4,7 +4,7 @@
 // plus the observation compaction and accepted-state validation from
 // security_journal_v2.go.
 
-import { sha384 } from "@noble/hashes/sha2";
+import { sha384 } from "@noble/hashes/sha2.js";
 
 import { V2_OBJECT_TYPE } from "./crypto_v2.js";
 import { classifiedAsync, v2Classify } from "./errors_v2.js";

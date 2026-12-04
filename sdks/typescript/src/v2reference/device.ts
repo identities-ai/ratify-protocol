@@ -11,7 +11,7 @@
 // reproducible across implementations (testvectors/v2/device-state.json).
 
 import { getPublicKeyAsync, signAsync, verifyAsync } from "@noble/ed25519";
-import { sha384 } from "@noble/hashes/sha2";
+import { sha384 } from "@noble/hashes/sha2.js";
 
 import { ErrV2AcknowledgementNotFound, type V2ReceiptCheckpoint } from "../release_v2.js";
 import type { V2CheckpointAcknowledgement } from "../checkpoint_ack_v2.js";

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { sha256 } from "@noble/hashes/sha2";
+import { sha256 } from "@noble/hashes/sha2.js";
 
 import { canonicalJSONV2, checkWireJSONV2, gAny, type JNode } from "../../src/json_v2.js";
 import { expandScopes, intersectScopes, isSensitive, scopeWildcards, vocabulary } from "../../src/scope.js";

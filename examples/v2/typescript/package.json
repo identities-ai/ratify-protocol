@@ -5,8 +5,8 @@
   "description": "Runnable Ratify Protocol v2 examples (TypeScript). Development only.",
   "dependencies": {
     "@identities-ai/ratify-protocol": "file:../../../sdks/typescript",
-    "@noble/ed25519": "^2.3.0",
-    "@noble/post-quantum": "^0.6.1"
+    "@noble/ed25519": "^3.2.0",
+    "@noble/post-quantum": "^0.7.1"
   },
   "devDependencies": {
     "@types/node": "^22.9.0",

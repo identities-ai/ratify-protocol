@@ -1,7 +1,7 @@
 import { Point, getPublicKeyAsync as getEd25519PublicKeyAsync, verifyAsync as verifyEd25519Async } from "@noble/ed25519";
-import { sha256 } from "@noble/hashes/sha2";
+import { sha256 } from "@noble/hashes/sha2.js";
 import { sha384V2 } from "./sha384_v2.js";
-import { shake256 } from "@noble/hashes/sha3";
+import { shake256 } from "@noble/hashes/sha3.js";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 
 import { v2Errorf } from "./errors_v2.js";

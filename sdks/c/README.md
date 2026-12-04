@@ -134,7 +134,7 @@ RTOS targets are not covered by CI. Before relying on one, stand up the custom t
 
 ## Build
 
-**Prerequisites:** [Rust toolchain](https://rustup.rs) 1.70+.
+**Prerequisites:** [Rust toolchain](https://rustup.rs) 1.88+.
 
 ```bash
 # Static + shared library for your native host

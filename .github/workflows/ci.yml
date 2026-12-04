@@ -470,6 +470,10 @@ jobs:
       - name: build
         run: cargo build --all-targets
 
+      # The library must also build with the default std feature off.
+      - name: build without default features
+        run: cargo build --no-default-features
+
       # Lint gate: warnings are errors. rustfmt is deliberately NOT gated —
       # the canonical/receipts encoders use a consistent two-statement-per-
       # line style that rustfmt would churn; reformatting the audit-critical

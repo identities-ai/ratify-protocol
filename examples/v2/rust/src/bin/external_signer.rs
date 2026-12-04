@@ -13,9 +13,10 @@ use std::sync::Mutex;
 use ed25519_dalek::{Signer as _, SigningKey};
 use fips204::ml_dsa_65;
 use fips204::traits::{SerDes, Signer as _};
-use rand_core::OsRng;
+use rand_core::{OsRng, RngCore as _};
 use ratify_protocol::v2::*;
 use ratify_protocol::{generate_hybrid_keypair, HybridPublicKey, HybridSignature};
+use zeroize::Zeroizing;
 
 const START: i64 = 1_800_000_000;
 
@@ -32,7 +33,10 @@ struct Provider {
 
 impl Provider {
     fn new(name: &str) -> Result<Self, Box<dyn Error>> {
-        let ed = SigningKey::generate(&mut OsRng);
+        // The seed buffer is wiped when it goes out of scope.
+        let mut seed = Zeroizing::new([0u8; 32]);
+        OsRng.fill_bytes(seed.as_mut());
+        let ed = SigningKey::from_bytes(&seed);
         let (ml_pub, ml_priv) = ml_dsa_65::try_keygen()?;
         Ok(Provider {
             name: name.into(),

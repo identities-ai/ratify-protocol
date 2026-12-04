@@ -248,6 +248,7 @@ impl Flow {
             required_scope: SCOPE.into(),
             verifier_namespace: self.namespace.clone(),
             replay_epoch: EPOCH,
+            verifier_id: self.verifier_id.clone(),
             now: self.store.now(),
             max_challenge_age_seconds: 300,
             future_skew_seconds: 5,

@@ -6,7 +6,26 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
 
 ---
 
-## v2.0.0-beta.2 (release candidate)
+## Unreleased
+
+- Moved the Rust SDK and every crate built on it (C, the Swift and Kotlin FFI
+  layer, the Python v2 native extension, the Rust examples and demos) to
+  `ed25519-dalek` 3.0 and `curve25519-dalek` 5.1, which fixes RUSTSEC-2026-0620
+  (incorrect scalar multiplication results on the AVX-512 backend, which
+  `curve25519-dalek` 4.1 selects only in nightly builds). Ed25519 keys,
+  signatures and wire bytes are unchanged, and v1 and v2 Ed25519 verification
+  apply the same acceptance rules as before. The v1 native extra
+  (`sdks/python-native`) builds against the published `ratify-protocol`
+  1.0.0-alpha.21 crate and keeps `curve25519-dalek` 4.1.3 until a v1 release
+  moves it; its published wheels are built with stable Rust, so they never
+  select the affected backend.
+- The Rust SDK, the C SDK and the Python v2 native extension now need Rust
+  1.88 or newer to build the library, because `sha2` 0.11 (required by
+  `ed25519-dalek` 3) declares that minimum. Their library builds previously
+  needed Rust 1.85 at most; the Rust SDK's test dependencies already needed
+  1.88.
+
+## v2.0.0-beta.2 (2026-11-06)
 
 - Added hand-written Swift and Kotlin Protocol v2 APIs over a private Rust
   UniFFI layer, including typed signing, the live verifier, Part B store

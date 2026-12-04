@@ -929,7 +929,7 @@ class ClaimTest {
         val vectors = Corpus.load("verifier-ordering.json").arr("vectors").filter { vector ->
             vector.getJSONObject("expected").getString("stage") == "committed"
         }
-        assertEquals(362, vectors.size)
+        assertEquals(397, vectors.size)
         for (vector in vectors) {
             val name = vector.getString("name")
             val registrationsJson = vector.optJSONArray("constraint_evaluators")

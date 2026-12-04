@@ -10,13 +10,12 @@
 //! in both directions, so an Ed25519 or curve dependency change cannot alter
 //! either verifier silently.
 
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use curve25519_dalek::constants::ED25519_BASEPOINT_POINT;
 use curve25519_dalek::edwards::{CompressedEdwardsY, EdwardsPoint};
 use curve25519_dalek::scalar::Scalar;
 use curve25519_dalek::traits::IsIdentity;
-use fips204::ml_dsa_65;
-use fips204::traits::{SerDes, Signer as _};
-use ratify_protocol::v2::{v2_mldsa_context, verify_v2_message, V2ObjectType};
+use ratify_protocol::v2::{verify_v2_message, V2ObjectType};
 use ratify_protocol::{
     delegation_signature_message_v2, hybrid_keypair_from_seeds, sign_both, verify_both,
     verify_delegation_v2, HybridPublicKey, HybridSignature,
@@ -50,23 +49,37 @@ struct Fixture {
     ml_v2: Vec<u8>,
 }
 
+/// The honest case is the shared v2 delegation signature vector, produced by
+/// the Go reference, so it does not depend on this SDK's Ed25519 signer.
 fn fixture() -> Fixture {
-    let (public, private) = hybrid_keypair_from_seeds(&[0x11; 32], &[0x22; 32]);
-    let signable = b"ed25519 strictness signable bytes".to_vec();
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../testvectors/v2/delegation-signature.json"
+    );
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let b64 = |x: &serde_json::Value| STANDARD.decode(x.as_str().unwrap()).unwrap();
+    let signable = b64(&v["signable_bytes"]);
     let message = delegation_signature_message_v2(&signable);
-    let honest = sign_both(&message, &private);
-    let ml_sk =
-        ml_dsa_65::PrivateKey::try_from_bytes(private.ml_dsa_65().try_into().unwrap()).unwrap();
-    let context = v2_mldsa_context(V2ObjectType::DelegationCertificate);
-    let ml_v2 = ml_sk
-        .try_sign_with_seed(&[0; 32], &message, &context)
-        .unwrap()
-        .to_vec();
+    assert_eq!(message, b64(&v["message"]));
+    let public = HybridPublicKey {
+        ed25519: b64(&v["issuer_public_key"]["ed25519"]),
+        ml_dsa_65: b64(&v["issuer_public_key"]["ml_dsa_65"]),
+    };
+    let ed_sig: [u8; 64] = b64(&v["signature"]["ed25519"]).try_into().unwrap();
+
+    // This SDK derives the same key and the same Ed25519 signature bytes.
+    let ed_seed: [u8; 32] = b64(&v["issuer_seeds"]["ed25519"]).try_into().unwrap();
+    let ml_seed: [u8; 32] = b64(&v["issuer_seeds"]["ml_dsa_65"]).try_into().unwrap();
+    let (derived, private) = hybrid_keypair_from_seeds(&ed_seed, &ml_seed);
+    assert_eq!(derived, public);
+    let v1 = sign_both(&message, &private);
+    assert_eq!(v1.ed25519, ed_sig);
+
     Fixture {
         ed_pk: public.ed25519.clone().try_into().unwrap(),
-        ed_sig: honest.ed25519.clone().try_into().unwrap(),
-        ml_v1: honest.ml_dsa_65,
-        ml_v2,
+        ed_sig,
+        ml_v1: v1.ml_dsa_65,
+        ml_v2: b64(&v["signature"]["ml_dsa_65"]),
         signable,
         message,
         public,

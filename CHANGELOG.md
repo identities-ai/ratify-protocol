@@ -21,9 +21,10 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
 - Moved the Rust SDK and every crate built on it (C, the Swift and Kotlin FFI
   layer, the Python v2 native extension, the Rust examples and demos) to
   `ed25519-dalek` 3.0 and `curve25519-dalek` 5.1, which fixes RUSTSEC-2026-0620
-  (incorrect scalar multiplication results on the AVX-512 backend). Keys,
+  (incorrect scalar multiplication results on the AVX-512 backend, which
+  `curve25519-dalek` 4.1 selects only in nightly builds). Ed25519 keys,
   signatures and wire bytes are unchanged, and v1 and v2 Ed25519 verification
-  accept and reject exactly the inputs they did before.
+  apply the same acceptance rules as before.
 
 ## v2.0.0-beta.1 (2026-10-30)
 

@@ -1413,7 +1413,7 @@ The `AnchorResolver` provider interface (§17.8) is unrelated to this binding: i
 
 ## 14. Conformance
 
-An implementation is conformant if, for every fixture in `testvectors/v1/*.json` (82 fixtures, not counting the separate `cross_sdk_vectors.json` corpus: the 79 of the v1.0.0-alpha.21 conformance set plus `ed25519_acceptance.json`, `reject_ed25519_identity_r_cert.json` and `reject_ed25519_identity_agent_key.json`; alpha.15 had 63):
+An implementation is conformant if, for every fixture in `testvectors/v1/*.json` (82 fixtures as of this revision, not counting the separate `cross_sdk_vectors.json` corpus: the 79 of the v1.0.0-alpha.21 conformance set plus `ed25519_acceptance.json`, `reject_ed25519_identity_r_cert.json` and `reject_ed25519_identity_agent_key.json`; alpha.15 had 63):
 
 - For `kind: "verify"` fixtures: the implementation's canonical-signing-bytes hex matches `expected.delegation_sign_bytes_hex` for every cert; the challenge-signing-bytes hex matches `expected.challenge_sign_bytes_hex`; and running `Verify()` produces a `VerifyResult` equivalent to `expected.verify_result` (with `granted_scope` compared as a set).
 - For `kind: "scope"` fixtures: `ExpandScopes(scope_input)` matches `expected.expanded_scopes`.

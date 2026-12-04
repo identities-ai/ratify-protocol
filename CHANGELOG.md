@@ -29,9 +29,9 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
 - Release and CI builds use Go 1.27.4, which fixes a `net/http` server crash
   (GO-2026-6859) reachable from the `ratify-verifier` HTTP server.
 - **Go: `github.com/cloudflare/circl` 1.6.3 to 1.6.5, `golang.org/x/sys`
-  0.28.0 to 0.47.0.** circl 1.6.5 rejects ML-DSA signatures with trailing
-  data; the Go SDK already checks the exact signature length before it
-  verifies, so no result changes. x/sys 0.47.0 contains the fix for
+  0.28.0 to 0.47.0.** circl 1.6.5 makes its exact signature-length check
+  unconditional; ML-DSA-65 already had it in 1.6.3, and the Go SDK checks the
+  exact length itself before verifying, so no result changes. x/sys 0.47.0 contains the fix for
   GO-2026-5024 (Windows only, in a function the SDK does not call) and is the
   newest release that keeps the module's Go 1.25 minimum. The `go` directive
   now reads `go 1.25.0`, as circl 1.6.5 requires.
@@ -39,14 +39,19 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   `@noble/post-quantum` 0.6.1 to 0.7.1.** The public API and the published
   type declarations are unchanged. Supported runtimes are unchanged too: the
   SDK already required Node.js 20.19 or later through `@noble/post-quantum`,
-  and `@noble/hashes` now resolves to a single copy. Protocol v1 Ed25519
-  verification and the v2 reference device's acknowledgement check keep the
-  library's ZIP-215 default; in that mode `@noble/ed25519` 3 hashes `R` and
-  `A` as encoded, which is what RFC 8032 and ZIP-215 specify, rather than
-  re-encoding them first. Results differ only for non-canonical point
-  encodings. The Protocol v2 signature verifiers are unaffected because they
-  reject non-canonical and small-order points before verifying. This release
-  line also carries the `verify` fix from `@noble/ed25519` 3.0.1.
+  and `@noble/hashes` now resolves to a single copy.
+- **TypeScript: Ed25519 verification of non-canonical encodings.** Protocol
+  v1 verification and the v2 reference device's acknowledgement check use the
+  library's ZIP-215 mode, which accepts a non-canonical `R` or `A`. With
+  `@noble/ed25519` 2.3 such a value failed to re-encode and the challenge was
+  computed over empty input, so the holder of an Ed25519 key could build one
+  signature that verified for every message (fixed upstream in 3.0.1). Now
+  `R` and `A` are hashed as encoded, as RFC 8032 and ZIP-215 specify. In
+  Protocol v1 the ML-DSA-65 half of a hybrid signature still had to verify for
+  each message. Verdicts change only for non-canonical point encodings, and
+  `test/ed25519_zip215_policy.test.ts` pins the new behaviour. The Protocol v2
+  signature verifiers are unaffected: they reject non-canonical and
+  small-order points before verifying.
 
 ## v2.0.0-beta.2 (2026-11-06)
 

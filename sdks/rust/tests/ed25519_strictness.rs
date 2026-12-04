@@ -3,7 +3,9 @@
 //! v1 `verify_both` uses RFC 8032 cofactorless verification (ed25519-dalek
 //! `verify`). v2 `verify_delegation_v2` and `verify_v2_message` check the
 //! encodings first (SPEC-v2: canonical, non-identity, prime-order A and R;
-//! canonical S) and then call `verify_strict`.
+//! canonical S) and then call `verify_strict`. The v2 offline-device
+//! reference checks component acknowledgements with cofactorless `verify`,
+//! like v1.
 //!
 //! Every case keeps a valid ML-DSA-65 half and changes only the Ed25519 half,
 //! so the Ed25519 verifier alone decides. The expected results pin each class
@@ -15,12 +17,18 @@ use curve25519_dalek::constants::ED25519_BASEPOINT_POINT;
 use curve25519_dalek::edwards::{CompressedEdwardsY, EdwardsPoint};
 use curve25519_dalek::scalar::Scalar;
 use curve25519_dalek::traits::IsIdentity;
-use ratify_protocol::v2::{verify_v2_message, V2ObjectType};
+use ratify_protocol::v2::reference::{
+    verify_device_acknowledgement_test_only, DeviceAcknowledgementTestOnly, DeviceComponentTestOnly,
+};
+use ratify_protocol::v2::{
+    verify_v2_message, V2AuthoritativeClock, V2Context, V2ObjectType, V2StoreError,
+};
 use ratify_protocol::{
     delegation_signature_message_v2, hybrid_keypair_from_seeds, sign_both, verify_both,
     verify_delegation_v2, HybridPublicKey, HybridSignature,
 };
 use sha2::{Digest, Sha512};
+use std::sync::Arc;
 
 /// The group order L, little-endian.
 const L: [u8; 32] = [
@@ -43,6 +51,7 @@ struct Fixture {
     signable: Vec<u8>,
     message: Vec<u8>,
     public: HybridPublicKey,
+    ed_seed: [u8; 32],
     ed_pk: [u8; 32],
     ed_sig: [u8; 64],
     ml_v1: Vec<u8>,
@@ -76,6 +85,7 @@ fn fixture() -> Fixture {
     assert_eq!(v1.ed25519, ed_sig);
 
     Fixture {
+        ed_seed,
         ed_pk: public.ed25519.clone().try_into().unwrap(),
         ed_sig,
         ml_v1: v1.ml_dsa_65,
@@ -151,6 +161,49 @@ fn torsion() -> Vec<EdwardsPoint> {
 
 fn identity() -> [u8; 32] {
     EdwardsPoint::default().compress().to_bytes()
+}
+
+/// RFC 8032 Ed25519 signing from a 32-byte seed, computed from the curve
+/// arithmetic rather than through ed25519-dalek's signer.
+fn rfc8032_sign(seed: &[u8; 32], message: &[u8]) -> ([u8; 32], [u8; 64]) {
+    let h = Sha512::digest(seed);
+    let mut clamped: [u8; 32] = h[..32].try_into().unwrap();
+    clamped[0] &= 248;
+    clamped[31] &= 127;
+    clamped[31] |= 64;
+    let a = Scalar::from_bytes_mod_order(clamped);
+    let big_a = (ED25519_BASEPOINT_POINT * a).compress().to_bytes();
+    let mut hr = Sha512::new();
+    hr.update(&h[32..]);
+    hr.update(message);
+    let r = Scalar::from_bytes_mod_order_wide(&hr.finalize().into());
+    let big_r = (ED25519_BASEPOINT_POINT * r).compress().to_bytes();
+    let k = challenge(&big_r, &big_a, message);
+    (big_a, sig(&big_r, &(r + k * a).to_bytes()))
+}
+
+/// The offline-device component's security clock, fixed for the test.
+struct FixedClock;
+
+impl V2AuthoritativeClock for FixedClock {
+    fn authoritative_time_v2(&self, _: &V2Context) -> Result<i64, V2StoreError> {
+        Ok(1_767_225_600)
+    }
+}
+
+/// The byte string a device component signs (Go `deviceAckMessage`).
+fn device_message(ack: &DeviceAcknowledgementTestOnly) -> Vec<u8> {
+    let lp = |m: &mut Vec<u8>, b: &[u8]| {
+        m.extend_from_slice(&(b.len() as u64).to_be_bytes());
+        m.extend_from_slice(b);
+    };
+    let mut m = b"ratify-test-device-checkpoint-v2\0".to_vec();
+    lp(&mut m, ack.log_id.as_bytes());
+    m.extend_from_slice(&(ack.sequence as u64).to_be_bytes());
+    lp(&mut m, &ack.entry_hash);
+    lp(&mut m, &ack.state_digest);
+    m.extend_from_slice(&(ack.timestamp as u64).to_be_bytes());
+    m
 }
 
 #[test]
@@ -282,6 +335,109 @@ fn v2_rejects_weak_keys_that_satisfy_the_cofactorless_equation() {
 
     // Both outcomes occur in each class, so the v1 expectations are not
     // vacuous.
+    for results in [small, mixed] {
+        assert!(results.contains(&true) && results.contains(&false));
+    }
+}
+
+#[test]
+fn offline_device_acknowledgement_uses_cofactorless_verification() {
+    let fx = fixture();
+    // The reference signer reproduces the shared vector's key and signature.
+    assert_eq!(
+        rfc8032_sign(&fx.ed_seed, &fx.message),
+        (fx.ed_pk, fx.ed_sig)
+    );
+
+    let component = DeviceComponentTestOnly::new(&fx.ed_seed, 1, Arc::new(FixedClock)).unwrap();
+    assert_eq!(component.public_key(), fx.ed_pk);
+    component.provision_state(&[0; 48]).unwrap();
+    let ack = component
+        .commit(
+            &V2Context::background(),
+            "device-log",
+            1,
+            &[0; 48],
+            &[1; 48],
+            &[0; 48],
+        )
+        .unwrap();
+    let message = device_message(&ack);
+    let (pk, honest) = rfc8032_sign(&fx.ed_seed, &message);
+    assert_eq!(ack.signature, honest);
+    let accepts = |a: [u8; 32], s: [u8; 64]| {
+        let mut record = ack.clone();
+        record.signature = s.to_vec();
+        verify_device_acknowledgement_test_only(&a, &record).is_ok()
+    };
+    assert!(accepts(pk, honest));
+
+    // Non-canonical S.
+    let (r, s) = honest.split_at(32);
+    let s_plus_l = add_le(s, &L);
+    for s in [s_plus_l, add_le(&s_plus_l, &L), L] {
+        assert!(!accepts(pk, sig(r, &s)));
+    }
+    for bit in 5..8 {
+        let mut high = <[u8; 32]>::try_from(s).unwrap();
+        high[31] |= 1 << bit;
+        assert!(!accepts(pk, sig(r, &high)), "bit {bit}");
+    }
+
+    // Altered R: sign flip, small-order R, and torsion added to the honest R.
+    let mut flipped = <[u8; 32]>::try_from(r).unwrap();
+    flipped[31] ^= 0x80;
+    assert!(!accepts(pk, sig(&flipped, s)));
+    let honest_r = CompressedEdwardsY(r.try_into().unwrap())
+        .decompress()
+        .unwrap();
+    let torsion = torsion();
+    for (i, t) in torsion.iter().enumerate() {
+        assert!(
+            !accepts(pk, sig(&t.compress().to_bytes(), s)),
+            "small R {i}"
+        );
+        if i > 0 {
+            let mixed = (honest_r + t).compress().to_bytes();
+            assert!(!accepts(pk, sig(&mixed, s)), "mixed R {i}");
+        }
+    }
+
+    // Off-curve A.
+    let mut off_curve = [0; 32];
+    off_curve[0] = 2;
+    assert!(!accepts(off_curve, honest));
+
+    // Identity A with R = identity and S = 0: the canonical R is accepted and
+    // the non-canonical R is rejected, as under v1.
+    let id = identity();
+    assert!(accepts(id, sig(&id, &[0; 32])));
+    assert!(!accepts(id, sig(&NON_CANONICAL_IDENTITY, &[0; 32])));
+    assert!(accepts(NON_CANONICAL_IDENTITY, sig(&id, &[0; 32])));
+
+    // Small-order and mixed-order A: accepted exactly when the cofactorless
+    // equation holds, and both outcomes occur in each class.
+    let (mut small, mut mixed) = (Vec::new(), Vec::new());
+    for (i, t) in torsion.iter().enumerate() {
+        let a = t.compress().to_bytes();
+        let expected = (challenge(&id, &a, &message) * t).is_identity();
+        assert_eq!(accepts(a, sig(&id, &[0; 32])), expected, "small A {i}");
+        small.push(expected);
+    }
+    let a = Scalar::from_bytes_mod_order([0x33; 32]);
+    let r = Scalar::from_bytes_mod_order([0x44; 32]);
+    let big_r = (ED25519_BASEPOINT_POINT * r).compress().to_bytes();
+    for (i, t) in torsion.iter().enumerate().skip(1) {
+        let big_a = (ED25519_BASEPOINT_POINT * a + t).compress().to_bytes();
+        let k = challenge(&big_r, &big_a, &message);
+        let expected = (k * t).is_identity();
+        assert_eq!(
+            accepts(big_a, sig(&big_r, &(r + k * a).to_bytes())),
+            expected,
+            "mixed A {i}"
+        );
+        mixed.push(expected);
+    }
     for results in [small, mixed] {
         assert!(results.contains(&true) && results.contains(&false));
     }

@@ -243,7 +243,7 @@ fn v2_rejects_weak_keys_that_satisfy_the_cofactorless_equation() {
     let fx = fixture();
     let id = identity();
     let torsion = torsion();
-    let mut v1_results = Vec::new();
+    let (mut small, mut mixed) = (Vec::new(), Vec::new());
 
     // Small-order A with R = identity and S = 0: the equation holds exactly
     // when [k]A is the identity.
@@ -255,7 +255,7 @@ fn v2_rejects_weak_keys_that_satisfy_the_cofactorless_equation() {
             (v1, false, false),
             "small A {i}"
         );
-        v1_results.push(v1);
+        small.push(v1);
     }
 
     // Mixed-order A = aB + T, signed with a: the equation holds exactly when
@@ -273,13 +273,16 @@ fn v2_rejects_weak_keys_that_satisfy_the_cofactorless_equation() {
             (v1, false, false),
             "mixed A {i}"
         );
-        v1_results.push(v1);
+        mixed.push(v1);
     }
 
     // A non-canonical encoding of the identity as A.
     let non_canonical = verify(&fx, NON_CANONICAL_IDENTITY, sig(&id, &[0; 32]));
     assert_eq!(non_canonical, (true, false, false));
 
-    // Both outcomes occur, so the v1 expectations are not vacuous.
-    assert!(v1_results.contains(&true) && v1_results.contains(&false));
+    // Both outcomes occur in each class, so the v1 expectations are not
+    // vacuous.
+    for results in [small, mixed] {
+        assert!(results.contains(&true) && results.contains(&false));
+    }
 }

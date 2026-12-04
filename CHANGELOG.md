@@ -24,7 +24,11 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   (incorrect scalar multiplication results on the AVX-512 backend, which
   `curve25519-dalek` 4.1 selects only in nightly builds). Ed25519 keys,
   signatures and wire bytes are unchanged, and v1 and v2 Ed25519 verification
-  apply the same acceptance rules as before.
+  apply the same acceptance rules as before. The v1 native extra
+  (`sdks/python-native`) builds against the published `ratify-protocol`
+  1.0.0-alpha.21 crate and keeps `curve25519-dalek` 4.1.3 until a v1 release
+  moves it; its published wheels are built with stable Rust, so they never
+  select the affected backend.
 
 ## v2.0.0-beta.1 (2026-10-30)
 

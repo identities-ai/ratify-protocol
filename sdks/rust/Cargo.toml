@@ -17,7 +17,9 @@ default = ["std"]
 std = ["serde_json"]
 
 [dependencies]
-ed25519-dalek = { version = "2.1", features = ["rand_core"] }
+ed25519-dalek = "3.0"
+# A version floor: RUSTSEC-2026-0620 is fixed in curve25519-dalek 5.1.0.
+curve25519-dalek = "5.1"
 fips204 = "0.4.6"
 rand_core = { version = "0.6" }
 sha2 = "0.10"

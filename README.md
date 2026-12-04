@@ -512,10 +512,10 @@ The 116 fixtures in `testvectors/v1/` are the canonical Protocol v1 conformance 
 
 | Implementation | Language | Conformance (`main`) | Install (pinned version) |
 |---|---|---|---|
-| `github.com/identities-ai/ratify-protocol/v2` | Go | ✅ 79/79 v1; full `testvectors/v2` | `go get github.com/identities-ai/ratify-protocol/v2@v2.0.0-beta.2` |
-| `@identities-ai/ratify-protocol` | TypeScript | ✅ 79/79 v1; full `testvectors/v2` | `npm install @identities-ai/ratify-protocol@2.0.0-beta.2` (an unpinned install resolves to v1) |
-| `ratify-protocol` | Python | ✅ 79/79 v1; full `testvectors/v2` (`ratify_protocol.v2`) | `pip install "ratify-protocol[protocol-v2]==2.0.0b2"` (v1 only: `pip install ratify-protocol==1.0.0a21`) |
-| `ratify-protocol` | Rust | ✅ 79/79 v1; full `testvectors/v2` | `cargo add ratify-protocol@2.0.0-beta.2` |
+| `github.com/identities-ai/ratify-protocol/v2` | Go | ✅ 116/116 v1; full `testvectors/v2` | `go get github.com/identities-ai/ratify-protocol/v2@v2.0.0-beta.2` |
+| `@identities-ai/ratify-protocol` | TypeScript | ✅ 116/116 v1; full `testvectors/v2` | `npm install @identities-ai/ratify-protocol@2.0.0-beta.2` (an unpinned install resolves to v1) |
+| `ratify-protocol` | Python | ✅ 116/116 v1; full `testvectors/v2` (`ratify_protocol.v2`) | `pip install "ratify-protocol[protocol-v2]==2.0.0b2"` (v1 only: `pip install ratify-protocol==1.0.0a21`) |
+| `ratify-protocol` | Rust | ✅ 116/116 v1; full `testvectors/v2` | `cargo add ratify-protocol@2.0.0-beta.2` |
 | `sdks/c/` (`libratify_c`) | C / C++ | ✅ full v1 C ABI conformance; full `testvectors/v2` through the `ratify_v2_*` ABI, including the stateful verifier (also run on armv7 Linux) | pre-built archives or build from source: `sdks/c/` (Apache-2.0) |
 | [`RatifyProtocol`](sdks/swift/README.md) (iOS, macOS) | Swift | Full shared corpus and seven cross-SDK fixtures | SwiftPM package from this repository at exact version `2.0.0-beta.2` |
 | [`com.ratifyprotocol:ratify-protocol`](sdks/kotlin/README.md) (Android) | Kotlin | Full shared corpus and seven cross-SDK fixtures | `com.ratifyprotocol:ratify-protocol:2.0.0-beta.2` on Maven Central |

@@ -328,20 +328,12 @@ fn point_in_polygon(lat: f64, lon: f64, poly: &[[f64; 2]]) -> bool {
 }
 
 /// Loads an IANA zone from the pinned tzdata release the crate embeds for
-/// Protocol v2 (`v2::tzdb`, IANA 2025c), never from the host's zone files.
+/// Protocol v2 (`tzdb`, IANA 2025c), never from the host's zone files.
 /// Names match exactly and case-sensitively; `""`, `"Local"`, directories
 /// and anything else that is not a zone in that release fail closed.
-#[cfg(feature = "std")]
 fn pinned_zone(name: &str) -> Option<TimeZone> {
-    let data = crate::v2::tzdb::zone_tzif(name).ok()?;
+    let data = crate::tzdb::zone_tzif(name).ok()?;
     TimeZone::tzif(name, &data).ok()
-}
-
-/// Without `std` the crate embeds no time-zone database, so every
-/// `time_window` fails closed.
-#[cfg(not(feature = "std"))]
-fn pinned_zone(_name: &str) -> Option<TimeZone> {
-    None
 }
 
 pub(crate) fn parse_hhmm(s: &str) -> Option<i32> {

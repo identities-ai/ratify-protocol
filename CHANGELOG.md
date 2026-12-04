@@ -82,10 +82,9 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   (RUSTSEC-2026-0543, RUSTSEC-2026-0555, RUSTSEC-2026-0559), with `jiff` 1.1
   in the Rust v1 `time_window` evaluator. Zones now load from the IANA tzdata
   2025c database the crate already embeds for v2 (SPEC-v2 §5.2) instead of the
-  2024a copy built into `chrono-tz`. Without the `std` feature the crate embeds
-  no time-zone database, so every `time_window` fails closed. The v1 native
-  extra (`sdks/python-native`) builds against the published 1.0.0-alpha.21
-  crate and keeps `chrono` until a v1 release moves it.
+  2024a copy built into `chrono-tz`, with or without the `std` feature. The v1
+  native extra (`sdks/python-native`) builds against the published
+  1.0.0-alpha.21 crate and keeps `chrono` until a v1 release moves it.
 - v1 `time_window` now accepts only exact IANA zone names in every SDK, as
   Rust and C already did, and fails closed on anything else. Go resolved
   `Local` to the verifier's own zone and, on a case-insensitive file system,

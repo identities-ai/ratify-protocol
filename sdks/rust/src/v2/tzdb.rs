@@ -8,9 +8,22 @@
 //! including the POSIX TZ footer (`tzset`). Integer arithmetic mirrors Go's
 //! 64-bit two's-complement `int` (wrapping), so results are bit-identical to
 //! Go for every input and no input can panic.
+//!
+//! The archive reader and [`zone_tzif`] also build without `std`, for the v1
+//! `time_window` evaluator; without `std` the index is rebuilt on each call
+//! instead of being cached.
 
+// Without std only the archive reader is used.
+#![cfg_attr(not(feature = "std"), allow(dead_code))]
+
+use alloc::collections::BTreeMap;
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+use core::fmt;
+#[cfg(feature = "std")]
 use std::collections::HashMap;
-use std::fmt;
+#[cfg(feature = "std")]
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// IANA tzdata release of the embedded database.
@@ -58,6 +71,7 @@ impl fmt::Debug for TzError {
     }
 }
 
+#[cfg(feature = "std")]
 impl std::error::Error for TzError {}
 
 // ---------------------------------------------------------------------------
@@ -326,10 +340,10 @@ fn tzset(s: &[u8], last_tx_sec: i64, sec: i64) -> Option<RawLookup> {
     let (mut dst_is_dst, mut std_is_dst) = (true, false);
     // Southern hemisphere: flip DST and STD while retaining the labels.
     if end_sec < start_sec {
-        std::mem::swap(&mut start_sec, &mut end_sec);
-        std::mem::swap(&mut std_name, &mut dst_name);
-        std::mem::swap(&mut std_offset, &mut dst_offset);
-        std::mem::swap(&mut std_is_dst, &mut dst_is_dst);
+        core::mem::swap(&mut start_sec, &mut end_sec);
+        core::mem::swap(&mut std_name, &mut dst_name);
+        core::mem::swap(&mut std_offset, &mut dst_offset);
+        core::mem::swap(&mut std_is_dst, &mut dst_is_dst);
     }
 
     // Start/end are accurate near a transition, otherwise year bounds.
@@ -778,7 +792,7 @@ fn parse_tzif(name: &str, data: &[u8]) -> Result<Zone, TzError> {
         return Err(bad_data());
     }
 
-    let rest = std::mem::take(&mut d.p);
+    let rest = core::mem::take(&mut d.p);
     let extend = match rest {
         [b'\n', mid @ .., b'\n'] if rest.len() > 2 => mid.to_vec(),
         _ => Vec::new(),
@@ -870,7 +884,7 @@ fn corrupt() -> TzError {
     TzError::new("embedded tzdata archive is unreadable: zip: not a valid zip file")
 }
 
-fn zip_index(z: &[u8]) -> Result<HashMap<String, ZipEntry>, TzError> {
+fn zip_index(z: &[u8]) -> Result<BTreeMap<String, ZipEntry>, TzError> {
     // Find the end-of-central-directory record (Go searches backwards and
     // gives up at the first signature whose comment does not fit).
     let lowest = z.len().saturating_sub(DIRECTORY_END_LEN + 65_535);
@@ -895,7 +909,7 @@ fn zip_index(z: &[u8]) -> Result<HashMap<String, ZipEntry>, TzError> {
         return Err(corrupt());
     }
 
-    let mut index = HashMap::new();
+    let mut index = BTreeMap::new();
     let mut pos = usize::try_from(dir_offset).map_err(|_| corrupt())?;
     let mut count: usize = 0;
     // Like Go, read headers until the signature stops matching, then check
@@ -926,7 +940,7 @@ fn zip_index(z: &[u8]) -> Result<HashMap<String, ZipEntry>, TzError> {
         count += 1;
 
         // A name that is not UTF-8 can never equal a &str query; skip it.
-        let Ok(name) = std::str::from_utf8(name) else {
+        let Ok(name) = core::str::from_utf8(name) else {
             continue;
         };
         // Go FileHeader.Mode().IsDir().
@@ -999,13 +1013,16 @@ fn zip_read(z: &[u8], name: &str, e: &ZipEntry) -> Result<Vec<u8>, TzError> {
 // ---------------------------------------------------------------------------
 // Loading with a process-wide cache.
 
+#[cfg(feature = "std")]
 type ZoneCache = Mutex<HashMap<String, Arc<Zone>>>;
 
-fn index() -> &'static Result<HashMap<String, ZipEntry>, TzError> {
-    static INDEX: OnceLock<Result<HashMap<String, ZipEntry>, TzError>> = OnceLock::new();
+#[cfg(feature = "std")]
+fn index() -> &'static Result<BTreeMap<String, ZipEntry>, TzError> {
+    static INDEX: OnceLock<Result<BTreeMap<String, ZipEntry>, TzError>> = OnceLock::new();
     INDEX.get_or_init(|| zip_index(ZONEINFO_ZIP))
 }
 
+#[cfg(feature = "std")]
 fn cache() -> &'static ZoneCache {
     static CACHE: OnceLock<ZoneCache> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
@@ -1013,6 +1030,7 @@ fn cache() -> &'static ZoneCache {
 
 /// Loads the named zone from the embedded database. `""`, `"Local"`,
 /// directories and any name that is not a zone file in the archive are errors.
+#[cfg(feature = "std")]
 pub fn load_zone(name: &str) -> Result<Arc<Zone>, TzError> {
     if let Some(z) = cache()
         .lock()
@@ -1039,7 +1057,10 @@ pub fn load_zone(name: &str) -> Result<Arc<Zone>, TzError> {
 /// the same name rules as [`load_zone`]: exact, case-sensitive archive names
 /// only, never `""`, `"Local"` or a directory.
 pub fn zone_tzif(name: &str) -> Result<Vec<u8>, TzError> {
+    #[cfg(feature = "std")]
     let index = index().as_ref().map_err(Clone::clone)?;
+    #[cfg(not(feature = "std"))]
+    let index = &zip_index(ZONEINFO_ZIP)?;
     let entry = match index.get(name) {
         Some(e) if !name.is_empty() && name != "Local" && !e.is_dir => e,
         _ => {
@@ -1055,6 +1076,7 @@ pub fn zone_tzif(name: &str) -> Result<Vec<u8>, TzError> {
 /// candidates for (sorted). Intended for tests and diagnostics.
 // Diagnostics helper kept for parity with the Go tzdb tooling; no caller.
 #[allow(dead_code)]
+#[cfg(feature = "std")]
 pub fn zone_names() -> Result<Vec<String>, TzError> {
     let index = index().as_ref().map_err(Clone::clone)?;
     let mut names: Vec<String> = index

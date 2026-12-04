@@ -15,8 +15,7 @@
 //!
 //! Disable the default `std` feature to use this crate without the standard
 //! library. An `alloc` crate is required. I/O, `SystemTime`, and `serde_json`
-//! support are only available with `std`. So is the embedded time-zone
-//! database: without `std`, every v1 `time_window` constraint fails closed.
+//! support are only available with `std`.
 
 #![cfg_attr(not(feature = "std"), no_std)]
 extern crate alloc;
@@ -35,6 +34,11 @@ pub mod verify;
 pub mod wire;
 #[cfg(feature = "std")]
 pub mod v2;
+// The pinned IANA zone database. It sits with Protocol v2, which defines it,
+// and also builds without `std` because v1 `time_window` reads its zones
+// from the same archive.
+#[path = "v2/tzdb.rs"]
+pub(crate) mod tzdb;
 
 pub use canonical::{base64_std_decode, base64_std_encode, hex_decode, hex_encode};
 #[cfg(feature = "std")]

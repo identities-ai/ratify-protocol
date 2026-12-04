@@ -252,7 +252,9 @@ type fixture struct {
 	// Constraints. Callback-typed fields (e.g. invocations_in_window) are
 	// expressed as a stubbed numeric value here and wired up in harness.
 	VerifierContext *verifierContextInput `json:"verifier_context,omitempty"`
-	Expected        expectedBlock         `json:"expected"`
+	// Ed25519Acceptance carries the cases of the ed25519_acceptance kind.
+	Ed25519Acceptance *ed25519AcceptanceBlock `json:"ed25519_acceptance,omitempty"`
+	Expected          expectedBlock           `json:"expected"`
 }
 
 type expectedBlock struct {
@@ -3186,6 +3188,9 @@ var fixtureGenerators = []func() *fixture{
 	genPresenceRepresentAllowed,
 	genRejectPresenceSensitiveWildcard,
 	genRejectUnknownScopeCert,
+	genEd25519Acceptance,
+	genRejectEd25519IdentityRCert,
+	genRejectEd25519IdentityAgentKey,
 }
 
 // unixTime builds a fixed-instant time.Time for use as ratify.VerifyOptions.Now.

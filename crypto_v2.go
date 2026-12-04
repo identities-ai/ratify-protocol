@@ -80,7 +80,10 @@ func signV2Statement(objectType v2ObjectType, signable []byte, priv HybridPrivat
 	if err != nil {
 		return HybridSignature{}, err
 	}
-	edSignature := ed25519.Sign(priv.Ed25519, message)
+	edSignature := rfc8032Sign(priv.Ed25519, message)
+	if err := checkEd25519SignerOutput(priv.Ed25519, message, edSignature); err != nil {
+		return HybridSignature{}, err
+	}
 	mlSignature := make([]byte, mldsa65.SignatureSize)
 	if err := mldsa65.SignTo(priv.MLDSA65, message, context, true, mlSignature); err != nil {
 		return HybridSignature{}, fmt.Errorf("ML-DSA-65 v2 sign: %w", err)

@@ -578,7 +578,21 @@ type fixtureFile struct {
 	WitEntry        *WitnessEntry           `json:"witness_entry,omitempty"`
 	ScopeInput      []string                `json:"scope_input,omitempty"`
 	VerifierContext *fixtureVerifierContext `json:"verifier_context,omitempty"`
-	Expected        fixtureExpected         `json:"expected"`
+	// Ed25519Acceptance carries the cases of kind ed25519_acceptance.
+	Ed25519Acceptance *fixtureEd25519Acceptance `json:"ed25519_acceptance,omitempty"`
+	Expected          fixtureExpected           `json:"expected"`
+}
+
+type fixtureEd25519Acceptance struct {
+	Cases []struct {
+		Name        string          `json:"name"`
+		PublicKey   HybridPublicKey `json:"public_key"`
+		Challenge   []byte          `json:"challenge"`
+		ChallengeAt int64           `json:"challenge_at"`
+		Message     []byte          `json:"message"`
+		Signature   HybridSignature `json:"signature"`
+		Valid       bool            `json:"valid"`
+	} `json:"cases"`
 }
 
 // fixtureVerifierContext mirrors cmd/ratify-testvectors/main.go's
@@ -716,6 +730,8 @@ func TestConformanceVectors(t *testing.T) {
 				runRevocationPushFixture(t, &fx)
 			case "witness_entry":
 				runWitnessEntryFixture(t, &fx)
+			case "ed25519_acceptance":
+				runEd25519AcceptanceFixture(t, &fx)
 			default:
 				t.Fatalf("unknown fixture kind %q", fx.Kind)
 			}
@@ -724,6 +740,29 @@ func TestConformanceVectors(t *testing.T) {
 
 	if count == 0 {
 		t.Fatal("no fixtures found — run 'go run ./cmd/ratify-testvectors' to generate them")
+	}
+}
+
+// runEd25519AcceptanceFixture: challenge signature verification (SPEC
+// §8.2, §8.2.1) succeeds exactly for the cases marked valid.
+func runEd25519AcceptanceFixture(t *testing.T, fx *fixtureFile) {
+	t.Helper()
+	if fx.Ed25519Acceptance == nil || len(fx.Ed25519Acceptance.Cases) == 0 {
+		t.Fatal("ed25519_acceptance fixture has no cases")
+	}
+	for _, c := range fx.Ed25519Acceptance.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			if !bytes.Equal(ChallengeSignBytes(c.Challenge, c.ChallengeAt), c.Message) {
+				t.Fatal("message differs from the §6.4.2 challenge bytes")
+			}
+			err := VerifyChallengeSignature(c.Challenge, c.ChallengeAt, c.Signature, c.PublicKey)
+			if c.Valid && err != nil {
+				t.Fatalf("rejected a valid case: %v", err)
+			}
+			if !c.Valid && err == nil {
+				t.Fatal("accepted an invalid case")
+			}
+		})
 	}
 }
 

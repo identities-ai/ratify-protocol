@@ -3,7 +3,6 @@ package ratify
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/sha3"
 	"fmt"
 
@@ -98,7 +97,7 @@ func (s localSignerV2) SignV2(ctx context.Context, req SignRequestV2) (_ HybridS
 	if req.Mode != SignerModeDirectV2 || len(req.Message) != v2SigningMessageSize || len(req.MLDSAContext) == 0 {
 		return HybridSignature{}, fmt.Errorf("local v2 signer supports only direct-mode requests")
 	}
-	edSignature := ed25519.Sign(s.priv.Ed25519, req.Message)
+	edSignature := rfc8032Sign(s.priv.Ed25519, req.Message)
 	mlSignature := make([]byte, mldsa65.SignatureSize)
 	if err := mldsa65.SignTo(s.priv.MLDSA65, req.Message, req.MLDSAContext, true, mlSignature); err != nil {
 		return HybridSignature{}, fmt.Errorf("ML-DSA-65 v2 sign: %w", err)

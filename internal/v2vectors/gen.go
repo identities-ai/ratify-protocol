@@ -57,6 +57,7 @@ var Files = []string{
 	externalSignerFile,
 	digestFunctionsFile,
 	concurrencyFile,
+	ed25519AcceptanceFile,
 }
 
 // Generate returns the exact bytes of every generated vector file.
@@ -86,6 +87,7 @@ func Generate() (map[string][]byte, error) {
 		externalSignerFile:              g.externalSignerFile,
 		digestFunctionsFile:             g.digestFunctionsFile,
 		concurrencyFile:                 g.concurrencyFile,
+		ed25519AcceptanceFile:           g.ed25519AcceptanceFile,
 	}
 	for _, name := range Files {
 		var value any

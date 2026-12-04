@@ -92,12 +92,12 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   matched `america/new_york`; it now loads zones from the pinned 2025c
   database it embeds for v2. TypeScript matched names without regard to case
   and accepted UTC offsets such as `+05:30`; it now checks names against the
-  2025c zone list (the archive itself stays out of the v1 entry point) and
-  still reads offsets from the runtime's `Intl` data. Python matched names
-  without regard to case on some file systems and raised an exception for a
-  relative path or a directory name; it now checks names against the zone
-  list of the `tzdata` package it requires and still reads offsets through
-  `zoneinfo`.
+  2025c zone list and still reads offsets from the runtime's `Intl` data. The
+  list is a separate 12 KB module, so a bundle that uses only v1 still leaves
+  out the 572 KB v2 archive. Python matched names without regard to case on
+  some file systems and raised an exception for a relative path or a
+  directory name; it now checks names against the zone list of the `tzdata`
+  package it requires and still reads offsets through `zoneinfo`.
 - Added shared cross-SDK `time_window` vectors, generated from one table
   (`internal/timewindowcases`): 37 v1 fixtures
   (`testvectors/v1/constraint_time_window_*.json`, 79 to 116 fixtures) and the

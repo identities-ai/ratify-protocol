@@ -24,6 +24,10 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   `ed25519-dalek` 3) declares that minimum. Their library builds previously
   needed Rust 1.85 at most; the Rust SDK's test dependencies already needed
   1.88.
+- Raised the Python SDK's minimum `cryptography` version to 50.0, which
+  excludes releases with published security advisories.
+- Release and CI builds use Go 1.27.4, which fixes a `net/http` server crash
+  (GO-2026-6859) reachable from the `ratify-verifier` HTTP server.
 
 ## v2.0.0-beta.2 (2026-11-06)
 

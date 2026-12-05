@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"github.com/identities-ai/ratify-protocol/v2/internal/stricted25519"
 	"sort"
 	"time"
 
@@ -69,12 +70,12 @@ func GenerateHybridKeypair() (HybridPublicKey, HybridPrivateKey, error) {
 		return HybridPublicKey{}, HybridPrivateKey{}, fmt.Errorf("marshaling ML-DSA-65 pubkey: %w", err)
 	}
 	return HybridPublicKey{
-			Ed25519: edPub,
-			MLDSA65: mlPubRaw,
-		}, HybridPrivateKey{
-			Ed25519: edPriv,
-			MLDSA65: mlPriv,
-		}, nil
+		Ed25519: edPub,
+		MLDSA65: mlPubRaw,
+	}, HybridPrivateKey{
+		Ed25519: edPriv,
+		MLDSA65: mlPriv,
+	}, nil
 }
 
 // HybridKeypairFromSeeds derives a hybrid keypair deterministically from two
@@ -90,12 +91,12 @@ func HybridKeypairFromSeeds(edSeed, mlSeed [32]byte) (HybridPublicKey, HybridPri
 		return HybridPublicKey{}, HybridPrivateKey{}, fmt.Errorf("marshaling ML-DSA-65 pubkey: %w", err)
 	}
 	return HybridPublicKey{
-			Ed25519: edPub,
-			MLDSA65: mlPubRaw,
-		}, HybridPrivateKey{
-			Ed25519: edPriv,
-			MLDSA65: mlPriv,
-		}, nil
+		Ed25519: edPub,
+		MLDSA65: mlPubRaw,
+	}, HybridPrivateKey{
+		Ed25519: edPriv,
+		MLDSA65: mlPriv,
+	}, nil
 }
 
 // GenerateHumanRootKeypair creates a fresh HumanRoot identity from secure
@@ -167,8 +168,15 @@ func DeriveID(pub HybridPublicKey) string {
 // HybridSignature. The msg bytes MUST be derived from canonical JSON (for
 // the cert and revocation paths) or the raw challenge concatenation (for
 // the challenge path) — nothing else.
+//
+// The Ed25519 component is checked against the acceptance algorithm before
+// ML-DSA-65 signs (SPEC §8.1): a component outside it fails signing and
+// nothing is emitted.
 func signBoth(msg []byte, priv HybridPrivateKey) (HybridSignature, error) {
-	edSig := ed25519.Sign(priv.Ed25519, msg)
+	edSig := rfc8032Sign(priv.Ed25519, msg)
+	if err := checkEd25519SignerOutput(priv.Ed25519, msg, edSig); err != nil {
+		return HybridSignature{}, err
+	}
 
 	mlSig := make([]byte, mldsa65.SignatureSize)
 	// SignTo(sk, msg, ctx, randomized, sig): randomized=false for deterministic
@@ -179,10 +187,38 @@ func signBoth(msg []byte, priv HybridPrivateKey) (HybridSignature, error) {
 	return HybridSignature{Ed25519: edSig, MLDSA65: mlSig}, nil
 }
 
+// rfc8032Sign is RFC 8032 Ed25519 signing. It is a variable only so that
+// in-package tests can substitute the one output the acceptance algorithm
+// rejects, an identity nonce point, which no key can be chosen to produce.
+var rfc8032Sign = ed25519.Sign
+
+// ed25519VerifyStrict is the Ed25519 acceptance algorithm of SPEC §8.2.1,
+// the same algorithm as SPEC-v2 §2.2, built from the v2 checks: canonical
+// non-identity prime-order A and R, S < L, then the cofactorless equation
+// (crypto/ed25519.Verify, which hashes the given encodings and compares the
+// recomputed R with the canonical R).
+func ed25519VerifyStrict(pub, msg, sig []byte) bool {
+	return stricted25519.Verify(pub, msg, sig)
+}
+
+// checkEd25519SignerOutput enforces the signer-output rule (SPEC §8.1,
+// SPEC-v2 §2.2): an Ed25519 component produced by RFC 8032 signing is
+// emitted only if the acceptance algorithm accepts it under the signer's own
+// public key. For a correctly derived key the only rejected output has the
+// identity as its nonce point R (about 2^-252 per signing input). Nonce
+// derivation is unchanged; the caller fails closed.
+func checkEd25519SignerOutput(priv ed25519.PrivateKey, msg, sig []byte) error {
+	if len(priv) != ed25519.PrivateKeySize || !ed25519VerifyStrict(priv[ed25519.SeedSize:], msg, sig) {
+		return fmt.Errorf("Ed25519 signing produced a signature outside the acceptance algorithm; nothing was signed")
+	}
+	return nil
+}
+
 // verifyBoth checks a HybridSignature against a HybridPublicKey. Returns nil
 // iff both component signatures verify against their respective public
 // components over the same msg. Any failure of either component causes the
-// entire verification to fail (fail-closed).
+// entire verification to fail (fail-closed). The Ed25519 component must
+// pass the acceptance algorithm of SPEC §8.2.1.
 func verifyBoth(msg []byte, sig HybridSignature, pub HybridPublicKey) error {
 	if len(pub.Ed25519) != ed25519.PublicKeySize {
 		return fmt.Errorf("Ed25519 public key wrong length: %d", len(pub.Ed25519))
@@ -197,7 +233,7 @@ func verifyBoth(msg []byte, sig HybridSignature, pub HybridPublicKey) error {
 		return fmt.Errorf("ML-DSA-65 signature wrong length: %d", len(sig.MLDSA65))
 	}
 
-	if !ed25519.Verify(pub.Ed25519, msg, sig.Ed25519) {
+	if !ed25519VerifyStrict(pub.Ed25519, msg, sig.Ed25519) {
 		return fmt.Errorf("Ed25519 signature invalid")
 	}
 

@@ -41,6 +41,7 @@ const RUNNERS: Record<string, string> = {
   "archival.json": "archival.test.ts",
   "external-signer.json": "external_signer.test.ts",
   "digest-functions.json": "digest_functions.test.ts",
+  "ed25519-acceptance.json": "ed25519_acceptance.test.ts",
   "cross-sdk": "cross_sdk_v2.test.ts",
   "provider-evidence": "provider_evidence.test.ts",
   mcp: "mcp_signer.test.ts",

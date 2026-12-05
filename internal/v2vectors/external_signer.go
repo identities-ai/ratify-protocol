@@ -1,6 +1,9 @@
 package v2vectors
 
-import ratify "github.com/identities-ai/ratify-protocol/v2"
+import (
+	ratify "github.com/identities-ai/ratify-protocol/v2"
+	"github.com/identities-ai/ratify-protocol/v2/internal/ed25519vectors"
+)
 
 // External signer vectors (SPEC-v2 §3.2). A scripted provider reports a
 // complete public key and returns fixed signature bytes, so every scenario is
@@ -107,6 +110,13 @@ func (g *gen) externalSignerFile() any {
 	cert("external_mu", "an external-mu provider receives only mu, derived from the bound ML-DSA-65 key, the registry context, and M", signerProviderJSON{PublicKey: "root", Mode: "external_mu", Response: "signature", Signature: sig(good)}, false, signedOK(certWire, mu))
 	cert("key_binding_mismatch", "the provider reports a complete key other than the certificate's issuer key: key_id_mismatch before any signing request", signerProviderJSON{PublicKey: "attacker", Mode: "direct", Response: "signature", Signature: sig(good)}, false, failed("key_id_mismatch", 0, nil))
 	cert("ed25519_component_invalid", "the returned Ed25519 component has one bit flipped: verify-before-use rejects it", signerProviderJSON{PublicKey: "root", Mode: "direct", Response: "signature", Signature: flip(good, "ed25519")}, false, failed("invalid_signature", 1, direct))
+	// The Ed25519 component an RFC 8032 signer produces when its nonce scalar
+	// is 0 mod L: R is the identity and the cofactorless equation holds, but
+	// SPEC-v2 §2.2 rejects it, so the signer fails closed (signer output).
+	identityNonce := func(key *Key, code uint16, signable []byte, s ratify.HybridSignature) map[string]any {
+		return sig(ratify.HybridSignature{Ed25519: ed25519vectors.IdentityNonceSignature(key.EdSeed, message(code, signable)), MLDSA65: s.MLDSA65})
+	}
+	cert("ed25519_identity_nonce_point", "the returned Ed25519 component has the identity as its nonce point R and S = k*a, so it satisfies the cofactorless equation, beside a valid ML-DSA-65 component: SPEC-v2 §2.2 rejects it and signing fails closed", signerProviderJSON{PublicKey: "root", Mode: "direct", Response: "signature", Signature: identityNonce(root, codeDelegation, certSigned.signable, good)}, false, failed("invalid_signature", 1, direct))
 	cert("ml_dsa_65_component_invalid", "the returned ML-DSA-65 component has one bit flipped: verify-before-use rejects it", signerProviderJSON{PublicKey: "root", Mode: "external_mu", Response: "signature", Signature: flip(good, "ml_dsa_65")}, false, failed("invalid_signature", 1, mu))
 	missing := sig(good)
 	missing["ml_dsa_65"] = ""
@@ -136,5 +146,7 @@ func (g *gen) externalSignerFile() any {
 		Provider: signerProviderJSON{PublicKey: "attacker", Mode: "external_mu", Response: "signature", Signature: sig(bundleSigned.sig)}, Expected: failed("key_id_mismatch", 0, nil)})
 	add(signerCaseJSON{Name: "proof_bundle_ed25519_component_invalid", Description: "the returned Ed25519 component has one bit flipped", Kind: "proof_bundle", ObjectB64: b64(bundleWire),
 		Provider: signerProviderJSON{PublicKey: "agent", Mode: "external_mu", Response: "signature", Signature: flip(bundleSigned.sig, "ed25519")}, Expected: failed("invalid_signature", 1, request("external_mu", agent, codePresentation, bundleSigned.signable))})
+	add(signerCaseJSON{Name: "proof_bundle_ed25519_identity_nonce_point", Description: "the returned Ed25519 component has the identity as its nonce point R and satisfies the cofactorless equation, beside a valid ML-DSA-65 component: signing fails closed", Kind: "proof_bundle", ObjectB64: b64(bundleWire),
+		Provider: signerProviderJSON{PublicKey: "agent", Mode: "direct", Response: "signature", Signature: identityNonce(agent, codePresentation, bundleSigned.signable, bundleSigned.sig)}, Expected: failed("invalid_signature", 1, request("direct", agent, codePresentation, bundleSigned.signable))})
 	return f
 }

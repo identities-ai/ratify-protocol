@@ -3,7 +3,6 @@
 // caller-selected bytes, codes, or contexts: every signature is produced by
 // a typed object signer that computes M and the ML-DSA context itself.
 
-import { signAsync as signEd25519Async } from "@noble/ed25519";
 import { shake256 } from "@noble/hashes/sha3.js";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 
@@ -15,6 +14,7 @@ import {
   verifyV2Statement,
   type HybridKeyPairV2,
 } from "./crypto_v2.js";
+import { rfc8032SignAsync } from "./ed25519_strict.js";
 import { classifiedAsync, v2Classify, v2Errorf, wrapError } from "./errors_v2.js";
 import { concatBytes } from "./json_v2.js";
 import type { HybridPublicKey, HybridSignature } from "./types.js";
@@ -143,7 +143,8 @@ class LocalSignerV2 implements SignerV2 {
     if (req.mode !== SIGNER_MODE_DIRECT_V2 || req.message.length !== V2_SIGNING_MESSAGE_SIZE || !req.mlDsaContext || req.mlDsaContext.length === 0) {
       throw new Error("local v2 signer supports only direct-mode requests");
     }
-    const ed25519 = await signEd25519Async(req.message, this.#pair.privateKey.ed25519);
+    // The typed signer checks this output against §2.2 before it returns.
+    const ed25519 = await rfc8032SignAsync(req.message, this.#pair.privateKey.ed25519);
     // The signer may have been disposed while Ed25519 signing was pending.
     this.#live();
     const ml_dsa_65 = ml_dsa65.sign(req.message, this.#pair.privateKey.ml_dsa_65, this.#deterministic

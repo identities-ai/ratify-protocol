@@ -43,6 +43,7 @@ SIGNATURE_CORPUS_MODULES = [
     "test_archival_v2.py",
     "test_archival_signer_digest_v2.py",  # archival.json, external-signer.json, digest-functions.json
     "test_transaction_verification_v2.py",
+    "test_ed25519_acceptance_v2.py",  # ed25519-acceptance.json
 ]
 
 pytestmark = pytest.mark.skipif(

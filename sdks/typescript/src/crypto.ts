@@ -13,6 +13,7 @@ import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { hmac } from "@noble/hashes/hmac.js";
 import { canonicalJSON, hexEncode } from "./canonical.js";
+import { rfc8032SignAsync, verifyEd25519Strict } from "./ed25519_strict.js";
 import { MAX_AGENT_NAME_LENGTH_BYTES, MAX_CONSTRAINTS_PER_CERT, MAX_SCOPES_PER_CERT, MAX_SCOPE_LENGTH_BYTES } from "./types.js";
 import {
   isCanonicalConstraintType,
@@ -350,7 +351,13 @@ export async function signBoth(
   msg: Uint8Array,
   priv: HybridPrivateKey,
 ): Promise<HybridSignature> {
-  const edSig = await ed.signAsync(msg, priv.ed25519);
+  const edSig = await rfc8032SignAsync(msg, priv.ed25519);
+  // Signer output (SPEC §8.1): emit nothing unless the acceptance algorithm
+  // accepts the Ed25519 component under the signer's own key. The only
+  // rejected RFC 8032 output is an identity nonce point (about 2^-252).
+  if (!(await verifyEd25519Strict(edSig, msg, await ed.getPublicKeyAsync(priv.ed25519)))) {
+    throw new Error("Ed25519 signing produced a signature outside the acceptance algorithm; nothing was signed");
+  }
   // @noble/post-quantum: sign(msg, secretKey, opts?) — message FIRST.
   // Hedged (randomized) by default; { extraEntropy: false } would make it
   // deterministic. We keep the hedged default; see SPEC §8.3.
@@ -360,7 +367,8 @@ export async function signBoth(
 
 /**
  * Verify a hybrid signature. Both component signatures must verify against
- * their respective public components. Returns null on success; a string
+ * their respective public components; the Ed25519 component must pass the
+ * acceptance algorithm of SPEC §8.2.1. Returns null on success; a string
  * describing which check failed on failure. The string matches the Go
  * reference's error messages for cross-language fixture compatibility.
  */
@@ -378,13 +386,7 @@ export async function verifyBoth(
   if (sig.ml_dsa_65.length !== 3309)
     return `ML-DSA-65 signature wrong length: ${sig.ml_dsa_65.length}`;
 
-  let edOk = false;
-  try {
-    edOk = await ed.verifyAsync(sig.ed25519, msg, pub.ed25519);
-  } catch {
-    edOk = false;
-  }
-  if (!edOk) return "Ed25519 signature invalid";
+  if (!(await verifyEd25519Strict(sig.ed25519, msg, pub.ed25519))) return "Ed25519 signature invalid";
 
   // @noble/post-quantum: verify(sig, msg, pubKey) — signature FIRST.
   const mlOk = ml_dsa65.verify(sig.ml_dsa_65, msg, pub.ml_dsa_65);
@@ -615,8 +617,10 @@ export async function issueKeyRotationStatement(
   newPrivateKey: HybridPrivateKey,
 ): Promise<void> {
   const bytes = keyRotationSignBytes(stmt);
-  stmt.signature_old = await signBoth(bytes, oldPrivateKey);
-  stmt.signature_new = await signBoth(bytes, newPrivateKey);
+  const signatureOld = await signBoth(bytes, oldPrivateKey);
+  const signatureNew = await signBoth(bytes, newPrivateKey);
+  stmt.signature_old = signatureOld;
+  stmt.signature_new = signatureNew;
 }
 
 /**

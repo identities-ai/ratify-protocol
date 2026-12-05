@@ -24,6 +24,7 @@ final class CorpusTests: XCTestCase {
         "external-signer.json": SigningRunner.externalSigner,
         "archival.json": ArchivalRunner.archival,
         "digest-functions.json": ArchivalRunner.digestFunctions,
+        "ed25519-acceptance.json": Ed25519AcceptanceRunner.run,
         "log-sequences.json": LogsRunner.logSequences,
         "rotation-sequences.json": LogsRunner.rotationSequences,
         "status-sequences.json": StatusRunner.statusSequences,

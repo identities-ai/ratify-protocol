@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/identities-ai/ratify-protocol/v2/internal/stricted25519"
 	"io"
 	"regexp"
 
@@ -60,14 +61,21 @@ func signV2VerifyObject(code uint16, signable []byte, private ratify.HybridPriva
 	if err := mldsa65.SignTo(private.MLDSA65, message, context, true, ml); err != nil {
 		return ratify.HybridSignature{}, err
 	}
-	return ratify.HybridSignature{Ed25519: ed25519.Sign(private.Ed25519, message), MLDSA65: ml}, nil
+	if len(private.Ed25519) != ed25519.PrivateKeySize {
+		return ratify.HybridSignature{}, fmt.Errorf("Verify object Ed25519 private key has invalid length")
+	}
+	ed := ed25519.Sign(private.Ed25519, message)
+	if !stricted25519.Verify(private.Ed25519[ed25519.SeedSize:], message, ed) {
+		return ratify.HybridSignature{}, fmt.Errorf("Verify object Ed25519 signing output is invalid")
+	}
+	return ratify.HybridSignature{Ed25519: ed, MLDSA65: ml}, nil
 }
 
 // verifyV2VerifyObject requires both signature components (strict AND).
 func verifyV2VerifyObject(code uint16, signable []byte, signature ratify.HybridSignature, public ratify.HybridPublicKey) error {
 	message, context := v2VerifyTranscript(code, signable)
 	if len(public.Ed25519) != ed25519.PublicKeySize || len(signature.Ed25519) != ed25519.SignatureSize ||
-		!ed25519.Verify(ed25519.PublicKey(public.Ed25519), message, signature.Ed25519) {
+		!stricted25519.Verify(public.Ed25519, message, signature.Ed25519) {
 		return fmt.Errorf("Verify object Ed25519 signature is invalid")
 	}
 	var ml mldsa65.PublicKey

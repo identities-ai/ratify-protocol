@@ -53,6 +53,7 @@ CONSUMERS = {
     "archival.json": "test_archival_signer_digest_v2.py",
     "external-signer.json": "test_archival_signer_digest_v2.py",
     "digest-functions.json": "test_archival_signer_digest_v2.py",
+    "ed25519-acceptance.json": "test_ed25519_acceptance_v2.py",
 }
 
 

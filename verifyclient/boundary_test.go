@@ -182,7 +182,7 @@ var tools = []string{
 // service. A new dependency of the protocol package is not allowed here
 // automatically: it is added to this list on purpose.
 func TestDependenciesStayClientSide(t *testing.T) {
-	allowedPackages := []string{module, module + "/internal/tzdbv2"}
+	allowedPackages := []string{module, module + "/internal/tzdbv2", module + "/internal/stricted25519"}
 	allowedTrees := []string{
 		module + "/verifyclient",
 		module + "/internal/statussource",

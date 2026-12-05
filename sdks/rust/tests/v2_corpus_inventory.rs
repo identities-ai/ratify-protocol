@@ -21,6 +21,7 @@ const CONSUMED: &[(&str, &str, &str)] = &[
     ("delegation-signature.json", "v2_crypto.rs", "delegation-signature.json"),
     ("device-state.json", "v2_device_state.rs", "device-state.json"),
     ("digest-functions.json", "v2_archival_signer.rs", "digest-functions.json"),
+    ("ed25519-acceptance.json", "v2_ed25519_acceptance.rs", "ed25519-acceptance.json"),
     ("derive-external-mu.py", "v2_crypto.rs", "fn v2_external_mu_matches_shared_signature_vector"),
     ("evaluator-profiles.json", "v2_issuance_profiles.rs", "evaluator-profiles.json"),
     ("external-signer.json", "v2_archival_signer.rs", "external-signer.json"),

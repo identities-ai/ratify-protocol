@@ -23,6 +23,7 @@ import {
   verifyRevocationPush,
   verifyWitnessEntry,
   verifyBundle,
+  verifyChallengeSignature,
   verifyStreamedTurn,
   verifyTransactionReceipt,
   expandScopes,
@@ -145,7 +146,7 @@ interface FixtureFile {
   name: string;
   description: string;
   protocol_version: number;
-  kind: "verify" | "scope" | "revocation" | "key_rotation" | "session_token" | "transaction_receipt" | "revocation_push" | "witness_entry";
+  kind: "verify" | "scope" | "revocation" | "key_rotation" | "session_token" | "transaction_receipt" | "revocation_push" | "witness_entry" | "ed25519_acceptance";
   entities?: FixtureEntity[];
   timestamps?: Record<string, number>;
   challenge_hex?: string;
@@ -155,6 +156,17 @@ interface FixtureFile {
   revocation_list?: Record<string, unknown>;
   revocation_push?: Record<string, unknown>;
   witness_entry?: Record<string, unknown>;
+  ed25519_acceptance?: {
+    cases: Array<{
+      name: string;
+      public_key: JsonHybridPublicKey;
+      challenge: string;
+      challenge_at: number;
+      message: string;
+      signature: JsonHybridSignature;
+      valid: boolean;
+    }>;
+  };
   session_token?: FixtureSessionToken;
   transaction_receipt?: Record<string, unknown>;
   scope_input?: string[];
@@ -229,7 +241,7 @@ function decodeKeyRotation(raw: Record<string, unknown>): KeyRotationStatement {
 const fixtureFiles = readdirSync(FIXTURE_DIR)
   .filter((f) => f.endsWith(".json"))
   // cross_sdk_vectors.json has a different schema and is loaded by
-  // cross_sdk.test.ts. Skipping here keeps the conformance loop on the 79
+  // cross_sdk.test.ts. Skipping here keeps the conformance loop on the 82
   // wire-format fixtures.
   .filter((f) => f !== "cross_sdk_vectors.json")
   .sort();
@@ -272,10 +284,32 @@ for (const name of fixtureFiles) {
       case "witness_entry":
         await runWitnessEntryFixture(raw);
         break;
+      case "ed25519_acceptance":
+        await runEd25519AcceptanceFixture(raw);
+        break;
       default:
         throw new Error(`unknown fixture kind: ${raw.kind}`);
     }
   });
+}
+
+// Challenge signature verification (SPEC §8.2, §8.2.1) succeeds exactly for
+// the cases marked valid.
+async function runEd25519AcceptanceFixture(fx: FixtureFile): Promise<void> {
+  const cases = fx.ed25519_acceptance?.cases ?? [];
+  assert.ok(cases.length > 0, "ed25519_acceptance has no cases");
+  for (const c of cases) {
+    const challenge = base64StandardDecode(c.challenge);
+    assert.equal(
+      hexEncode(challengeSignBytes(challenge, c.challenge_at)),
+      hexEncode(base64StandardDecode(c.message)),
+      `${c.name}: message`,
+    );
+    const got = await verifyChallengeSignature(
+      challenge, c.challenge_at, decodeHybridSignature(c.signature), decodeHybridPubKey(c.public_key),
+    );
+    assert.equal(got, c.valid, `${c.name}: verified=${got}, want ${c.valid}`);
+  }
 }
 
 async function runVerifyFixture(fx: FixtureFile): Promise<void> {

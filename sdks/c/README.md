@@ -7,7 +7,7 @@
 
 Hybrid signatures: every signature is Ed25519 plus ML-DSA-65 (NIST FIPS 204), and both must verify, so a forger has to break both algorithms.
 
-Byte-identical interoperability with the Go, TypeScript, Python, and Rust reference implementations. Validated against the **79 canonical test vectors** (Protocol v1) on every CI run. This package also implements Protocol v2 (version `2.0.0-beta.2`, a prerelease) and runs every file in the shared `testvectors/v2` corpus and the cross-SDK fixtures of every other SDK.
+Byte-identical interoperability with the Go, TypeScript, Python, and Rust reference implementations. Validated against the **82 canonical test vectors** (Protocol v1) on every CI run. This package also implements Protocol v2 (version `2.0.0-beta.2`, a prerelease) and runs every file in the shared `testvectors/v2` corpus and the cross-SDK fixtures of every other SDK.
 
 ## What is Ratify Protocol?
 
@@ -802,7 +802,7 @@ cargo test --test bounds
 # Forged lengths and counts up to SIZE_MAX at the v1 boundary (v2: v2c_forged_lengths)
 cargo test --test forged_lengths
 
-# Conformance tests (79/79 fixtures)
+# Conformance tests (82/82 fixtures)
 cargo test --test conformance
 
 # Panic containment: injected panics in v1 and v2 exports return the internal

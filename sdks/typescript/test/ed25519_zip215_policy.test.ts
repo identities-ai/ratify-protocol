@@ -1,6 +1,7 @@
-// Pins the Ed25519 verification policy of the two paths that use the
-// library's ZIP-215 default: Protocol v1 verifyBoth and the v2 reference
-// device acknowledgement check.
+// Pins the Ed25519 verification policy of the v2 reference device
+// acknowledgement check, which uses the library's ZIP-215 default, and
+// confirms that Protocol v1 verifyBoth, which applies the SPEC section 8.2.1
+// acceptance algorithm, rejects the same signatures.
 //
 // ZIP-215 accepts a non-canonical point encoding and, like RFC 8032, hashes
 // R and A exactly as they appear in the signature and key. @noble/ed25519
@@ -57,7 +58,7 @@ async function signWithNoncanonicalR(seed: Uint8Array, hashed: Uint8Array): Prom
 const seed = new Uint8Array(32).fill(0x42);
 const EMPTY = new Uint8Array(0);
 
-test("v1 verifyBoth: non-canonical R is hashed as encoded; a challenge over empty input is rejected", async () => {
+test("v1 verifyBoth: non-canonical R is rejected", async () => {
   const edPub = (await utils.getExtendedPublicKeyAsync(seed)).pointBytes;
   const ml = ml_dsa65.keygen(new Uint8Array(32).fill(0x43));
   const pub = { ed25519: edPub, ml_dsa_65: ml.publicKey };
@@ -65,7 +66,7 @@ test("v1 verifyBoth: non-canonical R is hashed as encoded; a challenge over empt
   const mlSig = ml_dsa65.sign(msg, ml.secretKey);
 
   const asEncoded = await signWithNoncanonicalR(seed, concatBytes(NONCANONICAL_IDENTITY, edPub, msg));
-  assert.equal(await verifyBoth(msg, { ed25519: asEncoded, ml_dsa_65: mlSig }, pub), null);
+  assert.equal(await verifyBoth(msg, { ed25519: asEncoded, ml_dsa_65: mlSig }, pub), "Ed25519 signature invalid");
 
   const overEmpty = await signWithNoncanonicalR(seed, EMPTY);
   assert.equal(await verifyBoth(msg, { ed25519: overEmpty, ml_dsa_65: mlSig }, pub), "Ed25519 signature invalid");

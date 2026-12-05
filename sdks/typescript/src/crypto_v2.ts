@@ -1,21 +1,16 @@
-import { Point, getPublicKeyAsync as getEd25519PublicKeyAsync, verifyAsync as verifyEd25519Async } from "@noble/ed25519";
+import { getPublicKeyAsync as getEd25519PublicKeyAsync, verifyAsync as verifyEd25519Async } from "@noble/ed25519";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { sha384V2 } from "./sha384_v2.js";
 import { shake256 } from "@noble/hashes/sha3.js";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 
+import { hasCanonicalNonIdentityPrimeOrder, hasCanonicalScalar } from "./ed25519_strict.js";
 import { v2Errorf } from "./errors_v2.js";
 import type { HybridPublicKey, HybridSignature } from "./types.js";
 
 const KEY_ID_V2_DOMAIN = new TextEncoder().encode("ratify-key-id-v2\0");
 const SIGNATURE_V2_DOMAIN = new TextEncoder().encode("ratify-protocol-signature\0\x02");
 const ML_DSA_V2_CERT_CONTEXT = new TextEncoder().encode("ratify-protocol/2/0001");
-const ED25519_ORDER_LE = new Uint8Array([
-  0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58,
-  0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14,
-  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10,
-]);
 
 function concatBytes(...parts: Uint8Array[]): Uint8Array {
   const out = new Uint8Array(parts.reduce((size, part) => size + part.length, 0));
@@ -29,26 +24,6 @@ function concatBytes(...parts: Uint8Array[]): Uint8Array {
 
 function encodeHex(bytes: Uint8Array): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-function hasCanonicalNonIdentityPrimeOrder(encoded: Uint8Array): boolean {
-  if (encoded.length !== 32) return false;
-  try {
-    const point = Point.fromBytes(encoded, false);
-    return point.toBytes().every((byte, index) => byte === encoded[index]) && !point.is0() && point.isTorsionFree();
-  } catch {
-    return false;
-  }
-}
-
-function hasCanonicalScalar(encoded: Uint8Array): boolean {
-  if (encoded.length !== ED25519_ORDER_LE.length) return false;
-  for (let i = encoded.length - 1; i >= 0; i--) {
-    const value = encoded[i]!;
-    const orderByte = ED25519_ORDER_LE[i]!;
-    if (value !== orderByte) return value < orderByte;
-  }
-  return false;
 }
 
 /** Derives a full 256-bit Protocol v2 key ID. v1 DeriveID remains unchanged. */

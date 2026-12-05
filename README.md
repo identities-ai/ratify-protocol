@@ -39,7 +39,7 @@ JSON wire format. No blockchain. No bearer tokens. No central issuer. Open spec 
 **Status.** Two protocol lines live in this repository:
 
 - **Protocol v2** ([`SPEC-v2.md`](SPEC-v2.md)) is in beta (`2.0.0-beta.2`, a prerelease). It is not backward compatible with v1. Every SDK runs the full shared `testvectors/v2` corpus (26 vector files plus cross-SDK fixtures from all seven SDKs). Review so far is the project's own pre-release security review; external independent review and outside interoperability are gates for `2.0.0`, so v2 carries no production security claim yet.
-- **Protocol v1** ([`SPEC.md`](SPEC.md)) is alpha, validated by 79 canonical test vectors in every SDK. It remains available and pinned; v1 support terms will be announced with v2 `2.0.0`.
+- **Protocol v1** ([`SPEC.md`](SPEC.md)) is alpha, validated by 82 canonical test vectors in every SDK. It remains available and pinned; v1 support terms will be announced with v2 `2.0.0`.
 
 Counts and feature descriptions in this README describe `main` (the development branch). Install commands pin the published releases: `2.0.0-beta.2` on the v2 line (Go, TypeScript, Rust, C/C++, and Python, whose `ratify-protocol` distribution carries v1 at `ratify_protocol` and v2 at `ratify_protocol.v2`), and `1.0.0a21` for a Python install that stays on v1. An unpinned `pip install ratify-protocol` or `cargo add ratify-protocol` resolves to the v2 beta, because every earlier release is a prerelease; npm's default stays on v1. [Releases](https://github.com/identities-ai/ratify-protocol/releases) lists each release's notes and exact fixture set. The v1 maintenance release is `v1.0.0-alpha.21`.
 
@@ -239,7 +239,7 @@ For sub-delegation (Agent-A authorizing Agent-B), the bundle just carries **two 
 
 ## 60-second install + verify
 
-Pick your language. Each one runs the full 79-fixture conformance suite for Protocol v1, the same fixtures every other SDK passes byte-for-byte, and the v2 SDKs also run every file in `testvectors/v2`. If you see "all passing," you've proven cross-language interop **on your own machine.** For v2 code you can read and run, see [`examples/v2/`](examples/v2/).
+Pick your language. Each one runs the full 82-fixture conformance suite for Protocol v1, the same fixtures every other SDK passes byte-for-byte, and the v2 SDKs also run every file in `testvectors/v2`. If you see "all passing," you've proven cross-language interop **on your own machine.** For v2 code you can read and run, see [`examples/v2/`](examples/v2/).
 
 ### Go
 
@@ -270,7 +270,7 @@ git clone https://github.com/identities-ai/ratify-protocol
 cd ratify-protocol/sdks/typescript
 npm install
 npm test
-# → all tests pass (79/79 v1 fixtures and the testvectors/v2 corpus)
+# → all tests pass (82/82 v1 fixtures and the testvectors/v2 corpus)
 ```
 
 To use the v2 prerelease in your project, pin it exactly (it is published
@@ -324,7 +324,7 @@ Or to run the conformance suite yourself:
 git clone https://github.com/identities-ai/ratify-protocol
 cd ratify-protocol/sdks/rust
 cargo test
-# → test result: ok (all 79 v1 fixtures and the testvectors/v2 corpus)
+# → test result: ok (all 82 v1 fixtures and the testvectors/v2 corpus)
 ```
 
 ---
@@ -447,7 +447,7 @@ Both signers must produce identical bytes from the same logical input. JSON is u
 - UTF-8 with `\u` escapes only where mandatory
 - Numbers as integers when integer-valued, no trailing zeros otherwise (v1); integers only in v2, where floating-point values and negative zero are rejected
 
-The canonicalizer is hand-written in every SDK and produces byte-identical output across Go, TypeScript, Python, Rust, and C/C++. The 79 v1 fixtures and the `testvectors/v2` corpus verify this on every CI run.
+The canonicalizer is hand-written in every SDK and produces byte-identical output across Go, TypeScript, Python, Rust, and C/C++. The 82 v1 fixtures and the `testvectors/v2` corpus verify this on every CI run.
 
 Spec: [`SPEC.md`](SPEC.md) §6 (canonical JSON) and §7 (`delegationSignBytes` / `challengeSignBytes`) for v1; [`SPEC-v2-ANNEX-A.md`](SPEC-v2-ANNEX-A.md) for v2.
 
@@ -508,7 +508,7 @@ The [`docs/AGENT_TO_AGENT.md`](docs/AGENT_TO_AGENT.md) guide shows how these com
 
 ## Cross-language interop
 
-The 79 fixtures in `testvectors/v1/` are the canonical Protocol v1 conformance set. **Any implementation in any language that passes all 79 is byte-for-byte interoperable with the v1 reference.** This is the contract. (The directory also contains `cross_sdk_vectors.json`, a separate byte-equivalence corpus used by the NxN cross-SDK matrix; it is not one of the 79 canonical fixtures.) For Protocol v2 the contract is every file in [`testvectors/v2/`](testvectors/v2/README.md), and each SDK also verifies the cross-SDK fixtures every other SDK produces; the per-SDK record is [`docs/V2_REFERENCE_COMPATIBILITY.md`](docs/V2_REFERENCE_COMPATIBILITY.md).
+The 82 fixtures in `testvectors/v1/` are the canonical Protocol v1 conformance set. **Any implementation in any language that passes all 82 is byte-for-byte interoperable with the v1 reference.** This is the contract. (The directory also contains `cross_sdk_vectors.json`, a separate byte-equivalence corpus used by the NxN cross-SDK matrix; it is not one of the 82 canonical fixtures.) For Protocol v2 the contract is every file in [`testvectors/v2/`](testvectors/v2/README.md), and each SDK also verifies the cross-SDK fixtures every other SDK produces; the per-SDK record is [`docs/V2_REFERENCE_COMPATIBILITY.md`](docs/V2_REFERENCE_COMPATIBILITY.md).
 
 | Implementation | Language | Conformance (`main`) | Install (pinned version) |
 |---|---|---|---|
@@ -599,7 +599,7 @@ ratify-protocol/
 │   ├── ratify-testvectors/      Deterministic fixture generator
 │   └── ratify-verifier/         Minimal HTTP reference verifier
 │
-├── testvectors/v1/        79 canonical fixtures + cross_sdk_vectors.json
+├── testvectors/v1/        82 canonical fixtures + cross_sdk_vectors.json
 ├── testvectors/v2/        Protocol v2 corpus and cross-SDK fixtures
 │
 ├── sdks/

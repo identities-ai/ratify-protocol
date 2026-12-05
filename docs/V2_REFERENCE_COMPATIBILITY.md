@@ -85,8 +85,9 @@ call `ratify_v2_*` exports.
 | `digest-functions.json` (25 cases) | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | `delegation-signature.json` (signature primitive and negatives) | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | `device-state.json` (6 complete-state projections) | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| `ed25519-acceptance.json` (27 Ed25519 acceptance cases) | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | `evaluator-profiles.json` (70 profile cases, 13 context bounds) | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| `external-signer.json` (17 cases) | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| `external-signer.json` (19 cases) | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | `hedged-signatures.json` (10 objects) | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | `issuer-duties.json` (11 vectors) | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | `key-rotation-signature.json` (genesis and continuation) | Yes | Yes | Yes | Yes | Yes | Yes | Yes |

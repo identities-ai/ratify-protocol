@@ -1260,7 +1260,9 @@ pub unsafe extern "C" fn ratify_key_rotation_issue(
                     ml_dsa_65: vec![0u8; 3309],
                 },
             };
-            // issue_key_rotation_statement is infallible in the Rust SDK
+            // issue_key_rotation_statement panics, writing nothing, only if
+            // a signature fails the signer-output check (SPEC §8.1); the
+            // guard returns an error and clears `out`.
             issue_key_rotation_statement(&mut stmt, &old_ref.1, &new_ref.1);
             *out = Box::into_raw(Box::new(RatifyKeyRotation(stmt)));
             RatifyStatus::RatifyOk

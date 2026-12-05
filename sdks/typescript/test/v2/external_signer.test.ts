@@ -278,7 +278,7 @@ class VectorSigner implements SignerV2 {
 }
 
 test("external-signer.json: corpus shape", () => {
-  assert.equal(external.cases.length, 17);
+  assert.equal(external.cases.length, 19);
 });
 
 for (const c of external.cases as Any[]) {

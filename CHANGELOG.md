@@ -21,6 +21,13 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   `ed25519-dalek` 3) declares that minimum. Their library builds previously
   needed Rust 1.85 at most.
 
+- Unified Ed25519 acceptance and signer-output validation across the v1
+  SDKs (SPEC §8.1 and §8.2.1). Verification rejects invalid encodings and
+  points outside the non-identity prime-order subgroup. Wire format and
+  mandatory ML-DSA-65 verification are unchanged.
+- Updated TypeScript crypto dependencies to noble Ed25519 3.2, hashes 2.4
+  and post-quantum 0.7.1.
+
 ## v1.0.0-alpha.21 (2026-10-29)
 
 A security fix for the v1 line in all five SDKs. No canonical bytes, fixture

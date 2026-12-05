@@ -4,7 +4,7 @@
 // a typed object signer that computes M and the ML-DSA context itself.
 
 import { signAsync as signEd25519Async } from "@noble/ed25519";
-import { shake256 } from "@noble/hashes/sha3";
+import { shake256 } from "@noble/hashes/sha3.js";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 
 import {

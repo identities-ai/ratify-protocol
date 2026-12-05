@@ -49,7 +49,7 @@ class Provider implements SignerV2 {
   }
 
   static async create(name: string): Promise<Provider> {
-    const ed = ed25519Utils.randomPrivateKey();
+    const ed = ed25519Utils.randomSecretKey();
     const ml = ml_dsa65.keygen(randomBytes(32));
     return new Provider(name, { ed25519: await getPublicKeyAsync(ed), ml_dsa_65: ml.publicKey }, ed, ml.secretKey);
   }

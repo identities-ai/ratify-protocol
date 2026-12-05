@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sha256 } from "@noble/hashes/sha2";
+import { sha256 } from "@noble/hashes/sha2.js";
 
 import { deriveID } from "../../src/crypto.js";
 import { deriveKeyIDV2 } from "../../src/crypto_v2.js";

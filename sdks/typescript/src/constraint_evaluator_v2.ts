@@ -9,7 +9,7 @@
 // identifier; the digest identifies the profile and proves nothing about an
 // implementation. Neither the certificate nor the proof selects a profile.
 
-import { sha384 } from "@noble/hashes/sha2";
+import { sha384 } from "@noble/hashes/sha2.js";
 
 import { V2_MAX_TIMESTAMP_SECONDS } from "./clock_bounds_v2.js";
 import { ConstraintUnverifiableError, v2IntegerField, type ConstraintContextV2, type ConstraintV2 } from "./constraints_v2.js";

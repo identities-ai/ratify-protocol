@@ -8,7 +8,7 @@
 // withheld (permanent for the claim once recorded), or rejected (a result of
 // that call's inputs that changes no claim state).
 
-import { sha384 } from "@noble/hashes/sha2";
+import { sha384 } from "@noble/hashes/sha2.js";
 
 import { validV2Timestamp } from "./clock_bounds_v2.js";
 import type { V2CheckpointAcknowledgement } from "./checkpoint_ack_v2.js";

@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sha384 } from "@noble/hashes/sha2";
+import { sha384 } from "@noble/hashes/sha2.js";
 import fc from "fast-check";
 
 import { v2ErrorClassOf } from "../../src/errors_v2.js";

@@ -1,7 +1,7 @@
 // Protocol v2 claim-store boundary, single-use evaluator capability and
 // terminal finalization (SPEC-v2 §6.3, §7.2 to §7.6; Go claim_store_v2.go).
 
-import { sha256 } from "@noble/hashes/sha2";
+import { sha256 } from "@noble/hashes/sha2.js";
 
 import { buildV2RateReservationBatch, type V2DeferredConstraint, type V2RateReservation } from "./audience_v2.js";
 import { challengeClaimDigestV2, protocolClaimIDV2 } from "./challenge_claim_v2.js";

@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sha384 } from "@noble/hashes/sha2";
+import { sha384 } from "@noble/hashes/sha2.js";
 
 import { encodeGoString } from "../../src/json_v2.js";
 import { sha384V2 } from "../../src/sha384_v2.js";

@@ -2,7 +2,7 @@
 // challenge presentation (0x0002), revocation list (0x0003) and revocation
 // push (0x0005). Port of the Go reference protocol_v2_wire.go.
 
-import { sha384 } from "@noble/hashes/sha2";
+import { sha384 } from "@noble/hashes/sha2.js";
 
 import { V2_MAX_DELEGATION_LIFETIME_SECONDS, validV2Timestamp } from "./clock_bounds_v2.js";
 import {

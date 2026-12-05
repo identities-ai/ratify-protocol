@@ -10,8 +10,8 @@
 
 import * as ed from "@noble/ed25519";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
-import { sha256 } from "@noble/hashes/sha2";
-import { hmac } from "@noble/hashes/hmac";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { hmac } from "@noble/hashes/hmac.js";
 import { canonicalJSON, hexEncode } from "./canonical.js";
 import { MAX_AGENT_NAME_LENGTH_BYTES, MAX_CONSTRAINTS_PER_CERT, MAX_SCOPES_PER_CERT, MAX_SCOPE_LENGTH_BYTES } from "./types.js";
 import {
@@ -71,7 +71,7 @@ export async function generateHybridKeypair(): Promise<{
 }> {
   // Ed25519: @noble's 32-byte "private key" is the seed; getPublicKey expands
   // via SHA-512 internally.
-  const edSeed = ed.utils.randomPrivateKey();
+  const edSeed = ed.utils.randomSecretKey();
   const edPub = await ed.getPublicKeyAsync(edSeed);
 
   // ML-DSA-65: keygen takes a 32-byte seed, returns {secretKey, publicKey}.

@@ -9,8 +9,8 @@
 import { writeFileSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sha384 } from "@noble/hashes/sha2";
-import { shake256 } from "@noble/hashes/sha3";
+import { sha384 } from "@noble/hashes/sha2.js";
+import { shake256 } from "@noble/hashes/sha3.js";
 
 import { deriveID, hybridKeypairFromSeeds } from "../src/crypto.js";
 import { challengeClaimDigestV2, protocolClaimIDV2 } from "../src/challenge_claim_v2.js";

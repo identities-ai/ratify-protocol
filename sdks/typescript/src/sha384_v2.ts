@@ -1,4 +1,4 @@
-import { sha384 as nobleSha384 } from "@noble/hashes/sha2";
+import { sha384 as nobleSha384 } from "@noble/hashes/sha2.js";
 
 // SHA-384 over inputs of up to MAX_TRANSACTION_RECEIPT_BYTES_V2 (a
 // transaction receipt's signable bytes and terms). Node's native hash is

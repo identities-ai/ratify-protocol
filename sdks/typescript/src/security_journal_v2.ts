@@ -3,7 +3,7 @@
 // state. Durability and anti-rollback guarantees come from the store; a
 // valid digest chain is not rollback protection.
 
-import { sha384 } from "@noble/hashes/sha2";
+import { sha384 } from "@noble/hashes/sha2.js";
 
 import { keyIDV2 } from "./crypto_v2.js";
 import { classified, classifiedAsync, errorIs, V2SentinelError, wrapError } from "./errors_v2.js";

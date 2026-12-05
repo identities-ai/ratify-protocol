@@ -1,7 +1,7 @@
 // Ratify Protocol v2 operation and session context constructions (SPEC-v2 §2.2).
 // These functions intentionally use v2 domain tags and leave the v1 API unchanged.
 
-import { sha256 } from "@noble/hashes/sha2";
+import { sha256 } from "@noble/hashes/sha2.js";
 import { validateRequiredScopeV2 } from "./scope_v2.js";
 import { classified, v2Errorf } from "./errors_v2.js";
 

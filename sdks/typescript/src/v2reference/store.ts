@@ -9,7 +9,7 @@
 // domain. It must never be offered as a default or used to release decisions
 // in production.
 
-import { sha256 } from "@noble/hashes/sha2";
+import { sha256 } from "@noble/hashes/sha2.js";
 
 import type { V2RateReservation } from "../audience_v2.js";
 import {
@@ -713,7 +713,7 @@ export class StoreTestOnly implements ClaimStoreV2, V2CommittedClaimStore, V2Rel
   }
 }
 
-import { sha384 } from "@noble/hashes/sha2";
+import { sha384 } from "@noble/hashes/sha2.js";
 
 /** Lowercase hex SHA-384, without a label. */
 export const sha384Hex = (b: Uint8Array): string => hexOf(sha384(b));

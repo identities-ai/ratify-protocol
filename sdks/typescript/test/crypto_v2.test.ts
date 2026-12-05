@@ -1,6 +1,6 @@
-import { CURVE, Point, getPublicKeyAsync, signAsync, utils, verifyAsync } from "@noble/ed25519";
-import { sha384, sha512 } from "@noble/hashes/sha2";
-import { shake256 } from "@noble/hashes/sha3";
+import { Point, getPublicKeyAsync, signAsync, utils, verifyAsync } from "@noble/ed25519";
+import { sha384, sha512 } from "@noble/hashes/sha2.js";
+import { shake256 } from "@noble/hashes/sha3.js";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { readFile } from "node:fs/promises";
 import { canonicalJSON } from "../src/canonical.js";
@@ -9,6 +9,8 @@ import assert from "node:assert/strict";
 
 import { deriveKeyIDV2, verifyV2DelegationCertificateSignature } from "../src/index.js";
 import type { HybridPublicKey, HybridSignature } from "../src/types.js";
+
+const CURVE = Point.CURVE();
 
 const concatBytes = (...parts: Uint8Array[]): Uint8Array => {
   const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));

@@ -7,7 +7,7 @@
 // A valid digest chain is not rollback protection: the head must be anchored
 // independently and advanced by atomic compare-and-swap (§7.10).
 
-import { sha384 } from "@noble/hashes/sha2";
+import { sha384 } from "@noble/hashes/sha2.js";
 
 import { classified, v2Classify, v2Errorf, wrapError } from "./errors_v2.js";
 import {

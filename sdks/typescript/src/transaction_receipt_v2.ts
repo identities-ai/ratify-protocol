@@ -2,7 +2,7 @@
 // proof per party, with typed party statements (0x0007). Port of
 // transaction_receipt_v2.go.
 
-import { sha256 } from "@noble/hashes/sha2";
+import { sha256 } from "@noble/hashes/sha2.js";
 import { sha384V2 } from "./sha384_v2.js";
 
 import { V2_OBJECT_TYPE, validateHybridKeyPairV2, type HybridKeyPairV2, type V2SignOptions } from "./crypto_v2.js";

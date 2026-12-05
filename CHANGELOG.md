@@ -52,6 +52,12 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   `test/ed25519_zip215_policy.test.ts` pins the new behaviour. The Protocol v2
   signature verifiers are unaffected: they reject non-canonical and
   small-order points before verifying.
+- Added the Ratify Verify customer tools as source: `ratify-keys`,
+  `ratify-reference-receiver`, `ratify-iam-bridge` and reference status
+  sources for Okta, Microsoft Entra ID and Google Workspace, built on the
+  new `verifyclient` packages. These packages are outside the Protocol v2
+  specification and experimental until 2.0.0. See
+  [`docs/tools/`](docs/tools/README.md).
 
 ## v2.0.0-beta.2 (2026-11-06)
 

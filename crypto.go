@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"github.com/identities-ai/ratify-protocol/v2/internal/stricted25519"
 	"sort"
 	"time"
 
@@ -69,12 +70,12 @@ func GenerateHybridKeypair() (HybridPublicKey, HybridPrivateKey, error) {
 		return HybridPublicKey{}, HybridPrivateKey{}, fmt.Errorf("marshaling ML-DSA-65 pubkey: %w", err)
 	}
 	return HybridPublicKey{
-			Ed25519: edPub,
-			MLDSA65: mlPubRaw,
-		}, HybridPrivateKey{
-			Ed25519: edPriv,
-			MLDSA65: mlPriv,
-		}, nil
+		Ed25519: edPub,
+		MLDSA65: mlPubRaw,
+	}, HybridPrivateKey{
+		Ed25519: edPriv,
+		MLDSA65: mlPriv,
+	}, nil
 }
 
 // HybridKeypairFromSeeds derives a hybrid keypair deterministically from two
@@ -90,12 +91,12 @@ func HybridKeypairFromSeeds(edSeed, mlSeed [32]byte) (HybridPublicKey, HybridPri
 		return HybridPublicKey{}, HybridPrivateKey{}, fmt.Errorf("marshaling ML-DSA-65 pubkey: %w", err)
 	}
 	return HybridPublicKey{
-			Ed25519: edPub,
-			MLDSA65: mlPubRaw,
-		}, HybridPrivateKey{
-			Ed25519: edPriv,
-			MLDSA65: mlPriv,
-		}, nil
+		Ed25519: edPub,
+		MLDSA65: mlPubRaw,
+	}, HybridPrivateKey{
+		Ed25519: edPriv,
+		MLDSA65: mlPriv,
+	}, nil
 }
 
 // GenerateHumanRootKeypair creates a fresh HumanRoot identity from secure
@@ -197,10 +198,7 @@ var rfc8032Sign = ed25519.Sign
 // (crypto/ed25519.Verify, which hashes the given encodings and compares the
 // recomputed R with the canonical R).
 func ed25519VerifyStrict(pub, msg, sig []byte) bool {
-	return len(pub) == ed25519.PublicKeySize && len(sig) == ed25519.SignatureSize &&
-		validV2Ed25519Point(pub) && validV2Ed25519Point(sig[:ed25519.PublicKeySize]) &&
-		validV2Ed25519Scalar(sig[ed25519.PublicKeySize:]) &&
-		ed25519.Verify(pub, msg, sig)
+	return stricted25519.Verify(pub, msg, sig)
 }
 
 // checkEd25519SignerOutput enforces the signer-output rule (SPEC §8.1,

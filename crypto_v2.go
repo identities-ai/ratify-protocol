@@ -9,8 +9,8 @@ import (
 	"encoding/hex"
 	"fmt"
 
-	"filippo.io/edwards25519"
 	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"github.com/identities-ai/ratify-protocol/v2/internal/stricted25519"
 )
 
 // v2ObjectType is deliberately closed: v2 callers cannot choose a signing
@@ -102,52 +102,8 @@ func validateV2PrivateKey(priv HybridPrivateKey) error {
 	return nil
 }
 
-// v2Ed25519Order is the Ed25519 subgroup order L, encoded little-endian.
-var v2Ed25519Order = [32]byte{
-	0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58,
-	0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14,
-	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10,
-}
-
-func validV2Ed25519Scalar(s []byte) bool {
-	if len(s) != len(v2Ed25519Order) {
-		return false
-	}
-	for i := len(s) - 1; i >= 0; i-- {
-		if s[i] != v2Ed25519Order[i] {
-			return s[i] < v2Ed25519Order[i]
-		}
-	}
-	return false
-}
-
-func validV2Ed25519Point(encoded []byte) bool {
-	if len(encoded) != ed25519.PublicKeySize {
-		return false
-	}
-	point, err := new(edwards25519.Point).SetBytes(encoded)
-	if err != nil || !bytes.Equal(point.Bytes(), encoded) {
-		return false
-	}
-
-	return v2Ed25519PrimeOrder(point)
-}
-
-// v2Ed25519PrimeOrder checks [L]P = identity and rejects the identity. This
-// excludes both small-order and mixed-order points; cofactor multiplication
-// alone would not reject mixed-order points.
-func v2Ed25519PrimeOrder(point *edwards25519.Point) bool {
-	multiple := edwards25519.NewIdentityPoint()
-	for bit := 252; bit >= 0; bit-- {
-		multiple.Add(multiple, multiple)
-		if (v2Ed25519Order[bit/8]>>(bit%8))&1 == 1 {
-			multiple.Add(multiple, point)
-		}
-	}
-	return multiple.Equal(edwards25519.NewIdentityPoint()) == 1 &&
-		point.Equal(edwards25519.NewIdentityPoint()) != 1
-}
+func validV2Ed25519Scalar(s []byte) bool { return stricted25519.ValidScalar(s) }
+func validV2Ed25519Point(p []byte) bool  { return stricted25519.ValidPoint(p) }
 
 // verifyV2Statement classifies every failure: an unregistered object code is
 // unsupported_object_type and every other failure is invalid_signature.

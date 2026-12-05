@@ -5,7 +5,7 @@
 // exist so a hash computed for one construction can never collide with
 // the other.
 
-import { sha256 } from "@noble/hashes/sha2";
+import { sha256 } from "@noble/hashes/sha2.js";
 
 const OPERATION_CONTEXT_DOMAIN_TAG = "ratify/operation-context/v1";
 const SESSION_CONTEXT_DOMAIN_TAG = "ratify/session-context/v1";

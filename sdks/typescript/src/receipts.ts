@@ -13,8 +13,8 @@
 // Wire format unchanged: these are SDK-side primitives that wrap output of
 // the verifier, not new fields on existing signed objects.
 
-import { sha256 } from "@noble/hashes/sha2";
-import { hmac } from "@noble/hashes/hmac";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { hmac } from "@noble/hashes/hmac.js";
 
 import { canonicalJSON } from "./canonical.js";
 import { canonicalConstraintDict, signBoth, verifyBoth } from "./crypto.js";

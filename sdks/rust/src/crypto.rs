@@ -10,7 +10,8 @@
 #[cfg(not(feature = "std"))]
 use alloc::{format, string::String, string::ToString, vec::Vec};
 
-use ed25519_dalek::{Signature as EdSignature, Signer as _, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature as EdSignature, Signer as _, SigningKey, VerifyingKey};
+use curve25519_dalek::{edwards::CompressedEdwardsY, traits::IsIdentity};
 use fips204::ml_dsa_65;
 use fips204::traits::{SerDes, Signer as MlSigner, Verifier as MlVerifier};
 use hmac::{Hmac, Mac};
@@ -324,12 +325,71 @@ pub fn key_rotation_sign_bytes(stmt: &KeyRotationStatement) -> Vec<u8> {
 // Hybrid sign / verify
 // ----------------------------------------------------------------------
 
+const ED25519_ORDER_LE: [u8; 32] = [
+    0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10,
+];
+
+pub(crate) fn validate_ed_public_key(encoded: &[u8]) -> Result<(), String> {
+    if encoded.len() != 32 {
+        return Err("Ed25519 public key must be 32 bytes".into());
+    }
+    let bytes: [u8; 32] = encoded.try_into().unwrap();
+    let mut y_bytes = bytes;
+    y_bytes[31] &= 0x7f;
+    if little_endian_ge(&y_bytes, &FIELD_MODULUS_LE) {
+        return Err("Ed25519 point encoding is non-canonical".into());
+    }
+    let point = CompressedEdwardsY(bytes)
+        .decompress()
+        .ok_or_else(|| "Ed25519 point is not on curve".to_string())?;
+    if point.compress().to_bytes() != bytes || point.is_identity() || !point.is_torsion_free() {
+        return Err("Ed25519 point must be canonical, non-identity, and prime-order".into());
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_ed_signature(encoded: &[u8]) -> Result<(), String> {
+    if encoded.len() != 64 {
+        return Err("Ed25519 signature must be 64 bytes".into());
+    }
+    validate_ed_public_key(&encoded[..32])
+        .map_err(|_| "Ed25519 R point is invalid".to_string())?;
+    if little_endian_ge(&encoded[32..], &ED25519_ORDER_LE) {
+        return Err("Ed25519 scalar S is non-canonical".into());
+    }
+    Ok(())
+}
+
+const FIELD_MODULUS_LE: [u8; 32] = [
+    0xed, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f,
+];
+
+fn little_endian_ge(left: &[u8], right: &[u8; 32]) -> bool {
+    left.iter().rev().cmp(right.iter().rev()).is_ge()
+}
+
+/// The Ed25519 acceptance algorithm of SPEC §8.2.1: canonical non-identity
+/// prime-order A and R, canonical S, then the cofactorless equation (`verify_strict`).
+pub(crate) fn ed25519_verify_strict(public_key: &[u8], msg: &[u8], sig: &[u8]) -> Result<(), String> {
+    let invalid = |_| "Ed25519 signature invalid".to_string();
+    validate_ed_public_key(public_key).map_err(invalid)?;
+    validate_ed_signature(sig).map_err(invalid)?;
+    let key_bytes: [u8; 32] = public_key.try_into().map_err(|_| "Ed25519 signature invalid".to_string())?;
+    let key = VerifyingKey::from_bytes(&key_bytes).map_err(|_| "Ed25519 public key invalid".to_string())?;
+    let signature = EdSignature::from_slice(sig).map_err(|_| "Ed25519 signature invalid".to_string())?;
+    key.verify_strict(msg, &signature)
+        .map_err(|_| "Ed25519 signature invalid".to_string())
+}
+
 /// Produce a hybrid signature. Both components over identical `msg`.
 pub fn sign_both(msg: &[u8], priv_key: &HybridPrivateKey) -> HybridSignature {
     let mut ed_seed = [0u8; 32];
     ed_seed.copy_from_slice(&priv_key.ed25519[..32]);
     let ed_sk = SigningKey::from_bytes(&ed_seed);
     let ed_sig = ed_sk.sign(msg);
+    ed25519_verify_strict(ed_sk.verifying_key().as_bytes(), msg, &ed_sig.to_bytes()).expect("Ed25519 signing output invalid");
 
     let mut ml_sk_bytes = [0u8; ml_dsa_65::SK_LEN];
     ml_sk_bytes.copy_from_slice(&priv_key.ml_dsa_65);
@@ -374,15 +434,7 @@ pub fn verify_both(
         ));
     }
 
-    let mut ed_pk_bytes = [0u8; 32];
-    ed_pk_bytes.copy_from_slice(&pub_key.ed25519);
-    let ed_pk = VerifyingKey::from_bytes(&ed_pk_bytes)
-        .map_err(|_| "Ed25519 public key invalid".to_string())?;
-    let ed_sig = EdSignature::from_slice(&sig.ed25519)
-        .map_err(|_| "Ed25519 signature invalid".to_string())?;
-    ed_pk
-        .verify(msg, &ed_sig)
-        .map_err(|_| "Ed25519 signature invalid".to_string())?;
+    ed25519_verify_strict(&pub_key.ed25519, msg, &sig.ed25519)?;
 
     let mut ml_pk_bytes = [0u8; ml_dsa_65::PK_LEN];
     ml_pk_bytes.copy_from_slice(&pub_key.ml_dsa_65);
@@ -614,8 +666,10 @@ pub fn issue_key_rotation_statement(
     new_priv: &HybridPrivateKey,
 ) {
     let bytes = key_rotation_sign_bytes(stmt);
-    stmt.signature_old = sign_both(&bytes, old_priv);
-    stmt.signature_new = sign_both(&bytes, new_priv);
+    let signature_old = sign_both(&bytes, old_priv);
+    let signature_new = sign_both(&bytes, new_priv);
+    stmt.signature_old = signature_old;
+    stmt.signature_new = signature_new;
 }
 
 pub fn verify_key_rotation_statement(stmt: &KeyRotationStatement) -> Result<(), String> {

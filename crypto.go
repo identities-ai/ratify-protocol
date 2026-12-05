@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"github.com/identities-ai/ratify-protocol/internal/stricted25519"
 )
 
 // ============================================================================
@@ -168,7 +169,13 @@ func DeriveID(pub HybridPublicKey) string {
 // the cert and revocation paths) or the raw challenge concatenation (for
 // the challenge path) — nothing else.
 func signBoth(msg []byte, priv HybridPrivateKey) (HybridSignature, error) {
+	if len(priv.Ed25519) != ed25519.PrivateKeySize {
+		return HybridSignature{}, fmt.Errorf("Ed25519 private key invalid")
+	}
 	edSig := ed25519.Sign(priv.Ed25519, msg)
+	if !stricted25519.Verify(priv.Ed25519[ed25519.SeedSize:], msg, edSig) {
+		return HybridSignature{}, fmt.Errorf("Ed25519 signing output invalid")
+	}
 
 	mlSig := make([]byte, mldsa65.SignatureSize)
 	// SignTo(sk, msg, ctx, randomized, sig): randomized=false for deterministic
@@ -197,7 +204,7 @@ func verifyBoth(msg []byte, sig HybridSignature, pub HybridPublicKey) error {
 		return fmt.Errorf("ML-DSA-65 signature wrong length: %d", len(sig.MLDSA65))
 	}
 
-	if !ed25519.Verify(pub.Ed25519, msg, sig.Ed25519) {
+	if !stricted25519.Verify(pub.Ed25519, msg, sig.Ed25519) {
 		return fmt.Errorf("Ed25519 signature invalid")
 	}
 

@@ -1,9 +1,7 @@
 //! Ed25519 verification strictness at the v1 verify entry point.
 //!
-//! `verify_both` uses RFC 8032 cofactorless verification (ed25519-dalek
-//! `verify`): canonical S is required, R is compared by its encoding, and
-//! small-order or mixed-order keys are accepted whenever the cofactorless
-//! equation holds.
+//! `verify_both` requires canonical, non-identity prime-order points and
+//! canonical S as well as the cofactorless equation.
 //!
 //! Every case keeps a valid ML-DSA-65 half and changes only the Ed25519 half,
 //! so the Ed25519 verifier alone decides. The expected results pin each class
@@ -272,21 +270,19 @@ fn non_canonical_r_encoding_is_rejected() {
         .decompress()
         .unwrap();
     assert_eq!(decoded.compress().to_bytes(), id);
-    // Under the identity key, R = identity and S = 0 satisfy the cofactorless
-    // equation: the canonical R is accepted and the non-canonical one is not.
-    assert!(verify(&fx, id, sig(&id, &[0; 32])));
+    // Both encodings must be rejected.
+    assert!(!verify(&fx, id, sig(&id, &[0; 32])));
     assert!(!verify(&fx, id, sig(&NON_CANONICAL_IDENTITY, &[0; 32])));
 }
 
 #[test]
-fn torsion_cases_follow_the_cofactorless_equation() {
+fn torsion_cases_are_rejected() {
     let fx = fixture();
     let cases = torsion_cases(&fx.message);
     assert_both_outcomes(&cases);
     for (i, c) in cases.iter().enumerate() {
-        assert_eq!(
-            verify(&fx, c.a, c.sig),
-            c.cofactorless,
+        assert!(
+            !verify(&fx, c.a, c.sig),
             "{} A, {} R {i}",
             c.a_kind,
             c.r_kind
@@ -295,5 +291,5 @@ fn torsion_cases_follow_the_cofactorless_equation() {
 
     // A non-canonical encoding of the identity as A.
     let id = identity();
-    assert!(verify(&fx, NON_CANONICAL_IDENTITY, sig(&id, &[0; 32])));
+    assert!(!verify(&fx, NON_CANONICAL_IDENTITY, sig(&id, &[0; 32])));
 }

@@ -126,3 +126,24 @@ def test_natively_derived_key_signs_through_the_pqcrypto_path():
     ts = 1_800_000_000
     sig = sign_challenge(challenge, ts, priv)
     assert verify_challenge_signature(challenge, ts, sig, pub)
+
+
+def test_strict_hybrid_verification_and_signer_output(monkeypatch):
+    from ratify_protocol import crypto
+    from ratify_protocol.types import HybridPublicKey, HybridSignature
+
+    public, private = generate_hybrid_keypair()
+    message = b"strict acceptance"
+    signature = crypto.sign_both(message, private)
+    assert crypto.verify_both(message, signature, public) is None
+    invalid_public = HybridPublicKey(ed25519=bytes(32), ml_dsa_65=public.ml_dsa_65)
+    assert crypto.verify_both(message, signature, invalid_public) == "Ed25519 signature invalid"
+    assert crypto.verify_both(b"different message", signature, public) == "Ed25519 signature invalid"
+
+    invalid_ml = bytes([signature.ml_dsa_65[0] ^ 1]) + signature.ml_dsa_65[1:]
+    invalid_signature = HybridSignature(ed25519=signature.ed25519, ml_dsa_65=invalid_ml)
+    assert crypto.verify_both(message, invalid_signature, public) == "ML-DSA-65 signature invalid"
+
+    monkeypatch.setattr(crypto, "_rfc8032_sign", lambda *_: bytes(63))
+    with pytest.raises(ValueError, match="Ed25519 signing produced a signature outside"):
+        crypto.sign_both(message, private)

@@ -281,9 +281,8 @@ fn torsion_cases_are_rejected() {
     let cases = torsion_cases(&fx.message);
     assert_both_outcomes(&cases);
     for (i, c) in cases.iter().enumerate() {
-        assert_eq!(
-            verify(&fx, c.a, c.sig),
-            false,
+        assert!(
+            !verify(&fx, c.a, c.sig),
             "{} A, {} R {i}",
             c.a_kind,
             c.r_kind

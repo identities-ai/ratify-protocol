@@ -1317,3 +1317,20 @@ pub extern "C" fn ratify_no_expiry_sentinel() -> i64 {
 pub extern "C" fn ratify_expires_at_is_no_expiry(expires_at_unix: i64) -> bool {
     expires_at_unix == ratify_protocol::NO_EXPIRY_SENTINEL
 }
+
+#[cfg(test)]
+mod signing_boundary_tests {
+    use super::*;
+
+    #[test]
+    fn signing_failure_returns_error_without_unwinding_across_ffi() {
+        let mut error = std::ptr::null_mut();
+        let result = catch_signing(&mut error, || -> () { panic!("test signing failure") });
+        assert!(result.is_none());
+        assert!(!error.is_null());
+        unsafe {
+            assert_eq!(CStr::from_ptr(error).to_str().unwrap(), "signing failed; no signature emitted");
+            ratify_error_free(error);
+        }
+    }
+}

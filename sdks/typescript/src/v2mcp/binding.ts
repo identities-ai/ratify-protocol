@@ -3,7 +3,7 @@
 // and session context construction; this module only decides which values
 // go in.
 
-import { sha256 } from "@noble/hashes/sha2";
+import { sha256 } from "@noble/hashes/sha2.js";
 
 import { hexOf, uint64BE, utf8 } from "../json_v2.js";
 import { buildSessionContextV2, operationContextV2Hash } from "../operation_context_v2.js";

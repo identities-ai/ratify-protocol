@@ -6,7 +6,8 @@
 # listed and on any listed symbol that no longer exists.
 #
 # Scope: the file formats customer tools exchange with Ratify Verify, the
-# stateless checks on them, and the customer-run status bridge. Challenge
+# stateless checks on them, the customer-run status bridge, and the client
+# side of the Verify MCP signer (preview). Challenge
 # issuance, managed signing, status publication on the service side and
 # publisher leases are not part of these packages. Adding a line is a public
 # API change and is reviewed as one. These packages are experimental until
@@ -159,6 +160,70 @@ iambridge.StateStore.Load
 iambridge.StateStore.Save
 iambridge.StatusReader
 iambridge.StatusReader.IssuerStatus
+
+# mcp
+mcp.Action
+mcp.CanonicalArguments
+mcp.Challenge
+mcp.Challenge.ExpiresAt
+mcp.Challenge.InvocationID
+mcp.ClientConfig
+mcp.ClientConfig.Audience
+mcp.ClientConfig.ChallengeRequest
+mcp.ClientConfig.CheckChallenge
+mcp.ClientConfig.ConnectionID
+mcp.ClientConfig.Delegations
+mcp.ClientConfig.Endpoint
+mcp.ClientConfig.VerifierID
+mcp.ClientConfig.WorkspaceID
+mcp.ConnectPossessionContext
+mcp.ConnectPossessionDomain
+mcp.ConnectToken
+mcp.ConnectToken.Audience
+mcp.ConnectToken.Challenge
+mcp.ConnectToken.ChallengeID
+mcp.ConnectToken.IssuedAt
+mcp.ConnectToken.ReceiverID
+mcp.ConnectToken.VerifierID
+mcp.ConnectToken.WorkspaceID
+mcp.ConnectTokenPrefix
+mcp.ErrChallengeRefused
+mcp.ErrInvalidArguments
+mcp.ErrInvalidConfig
+mcp.ErrInvalidConnectToken
+mcp.MaxArgumentDepth
+mcp.MaxConnectTokenLength
+mcp.MinChallengeSecondsLeft
+mcp.NewToolCall
+mcp.ParseClientConfig
+mcp.ParseConnectToken
+mcp.PayloadDigest
+mcp.PayloadDigestText
+mcp.PossessionProof
+mcp.PossessionProof.ConnectChallengeID
+mcp.PossessionProof.PossessionProof
+mcp.ProofEnvelope
+mcp.ProofEnvelope.Bundle
+mcp.ProofEnvelope.Challenge
+mcp.ProofEnvelope.ConnectionID
+mcp.ProofEnvelope.InvocationID
+mcp.ProofMetaKey
+mcp.ProtocolVersion
+mcp.ProvePossession
+mcp.ProvePossessionWithSigner
+mcp.RequestHash
+mcp.SessionContext
+mcp.SignToolCall
+mcp.SignToolCallWithSigner
+mcp.Tool
+mcp.Tool.Name
+mcp.Tool.Scope
+mcp.ToolCall
+mcp.ToolCall.CanonicalArguments
+mcp.ToolCall.PayloadDigest
+mcp.ToolCall.Tool
+mcp.ToolScope
+mcp.Tools
 
 # setup
 setup.ParseV2IssuerRenewalRequest

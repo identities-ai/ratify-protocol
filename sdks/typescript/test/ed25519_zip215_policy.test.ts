@@ -1,6 +1,7 @@
-// Pins the Ed25519 verification policy of the two paths that use the
-// library's ZIP-215 default: Protocol v1 verifyBoth and the v2 reference
-// device acknowledgement check.
+// Pins the Ed25519 verification policy of the v2 reference device
+// acknowledgement check, which uses the library's ZIP-215 default, and
+// confirms that Protocol v1 verifyBoth, which applies the SPEC section 8.2.1
+// acceptance algorithm, rejects the same signatures.
 //
 // ZIP-215 accepts a non-canonical point encoding and, like RFC 8032, hashes
 // R and A exactly as they appear in the signature and key. @noble/ed25519

@@ -744,7 +744,7 @@ emitted by proof-bundle verification through this SDK.
 
 ## Conformance
 
-The C SDK is validated against the same 79 canonical cross-language test
+The C SDK is validated against the same 116 canonical cross-language test
 vectors as the Go, TypeScript, Python, and Rust SDKs.
 
 ```bash
@@ -777,7 +777,7 @@ cargo test --test bounds
 # Forged lengths and counts up to SIZE_MAX at the v1 boundary (v2: v2c_forged_lengths)
 cargo test --test forged_lengths
 
-# Conformance tests (79/79 fixtures)
+# Conformance tests (116/116 fixtures)
 cargo test --test conformance
 
 # Panic containment: injected panics in v1 and v2 exports return the internal

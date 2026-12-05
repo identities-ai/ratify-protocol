@@ -13,7 +13,7 @@
 //! - "transaction_receipt" — receipt sign bytes + full verify (5 fixtures)
 //! - "witness_entry"       — witness entry sign bytes + sig hex + verify (1 fixture)
 //!
-//! 79/79 fixtures pass. cross_sdk_vectors.json is a separate byte-equivalence
+//! 116/116 fixtures pass. cross_sdk_vectors.json is a separate byte-equivalence
 //! corpus with a different schema; it is skipped here and exercised by the Go,
 //! TypeScript, Python, and Rust suites (the C FFI does not expose the
 //! bundle-hash-from-JSON entry point those cross-SDK checks need).

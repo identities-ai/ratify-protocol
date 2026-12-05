@@ -393,6 +393,17 @@ pub struct RatifyVerifyResult(pub(crate) VerifyResult);
 // Internal helpers
 // ============================================================================
 
+/// Contain signer failures before they cross the C ABI.
+fn catch_signing<T>(err_out: *mut *mut c_char, f: impl FnOnce() -> T) -> Option<T> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(value) => Some(value),
+        Err(_) => {
+            set_err(err_out, "signing failed; no signature emitted");
+            None
+        }
+    }
+}
+
 /// Write a sanitised (null-byte–safe) error message to `*err_out`.
 fn set_err(err_out: *mut *mut c_char, msg: &str) {
     if err_out.is_null() { return; }
@@ -793,7 +804,9 @@ pub unsafe extern "C" fn ratify_delegation_issue(
     // jointly-unsatisfiable resource-constraint set, params on a canonical
     // type, or a scope/constraint count/length over the SPEC §5.1 bounds is
     // a bad argument. On success the signature field is fully overwritten.
-    if let Err(e) = issue_delegation(&mut cert, &issuer_ref.1) {
+    *out = std::ptr::null_mut();
+    let Some(result) = catch_signing(err_out, || issue_delegation(&mut cert, &issuer_ref.1)) else { return RatifyStatus::RatifyErrCrypto; };
+    if let Err(e) = result {
         set_err(err_out, &e);
         return RatifyStatus::RatifyErrBadArgument;
     }
@@ -883,7 +896,8 @@ pub unsafe extern "C" fn ratify_proof_bundle_create(
 
     let challenge_bytes = slice::from_raw_parts(challenge, 32).to_vec();
     let agent_ref = &*agent;
-    let sig = sign_challenge(&challenge_bytes, challenge_at_unix, &agent_ref.1);
+    *out = std::ptr::null_mut();
+    let Some(sig) = catch_signing(err_out, || sign_challenge(&challenge_bytes, challenge_at_unix, &agent_ref.1)) else { return RatifyStatus::RatifyErrCrypto; };
 
     let bundle = ProofBundle {
         agent_id: agent_ref.0.id.clone(),
@@ -927,7 +941,8 @@ pub unsafe extern "C" fn ratify_proof_bundle_create_with_context(
     let ch = slice::from_raw_parts(challenge, 32).to_vec();
     let sc = slice::from_raw_parts(session_context, 32).to_vec();
     let agent_ref = &*agent;
-    let sig = sign_challenge_with_session_context(&ch, challenge_at_unix, &sc, &agent_ref.1);
+    *out = std::ptr::null_mut();
+    let Some(sig) = catch_signing(err_out, || sign_challenge_with_session_context(&ch, challenge_at_unix, &sc, &agent_ref.1)) else { return RatifyStatus::RatifyErrCrypto; };
     let bundle = ProofBundle {
         agent_id: agent_ref.0.id.clone(), agent_pub_key: agent_ref.0.public_key.clone(),
         delegations: vec![cert], challenge: ch, challenge_at: challenge_at_unix,

@@ -858,15 +858,38 @@ For each signable byte sequence `msg`, the signer independently produces:
 - `ed25519_sig = Ed25519.Sign(ed25519_priv, msg)` — 64 bytes, per RFC 8032.
 - `ml_dsa_65_sig = ML-DSA-65.Sign(ml_dsa_65_priv, msg)` — 3309 bytes, per FIPS 204.
 
-Both are emitted into `HybridSignature.ed25519` and `HybridSignature.ml_dsa_65` respectively.
+After the signer-output check below succeeds, both are emitted into `HybridSignature.ed25519` and `HybridSignature.ml_dsa_65` respectively.
+
+**Signer output.** A signer MUST emit only signatures whose Ed25519 component the acceptance algorithm of §8.2.1 accepts under the signer's own Ed25519 public key. Signing itself is unchanged RFC 8032 §5.1.6 signing, including its deterministic nonce derivation; the signer then checks the component it produced. If the check fails, signing fails closed: the signing call fails, by returning an error or, where an existing API has no error result, by aborting the call, and emits neither component. For a key pair derived as in §8.4, RFC 8032 signing always yields a canonical, non-identity public key in the prime-order subgroup, a canonical scalar `S < L`, and a canonical nonce point `R` in the prime-order subgroup. The one output the check can reject is a nonce scalar `r ≡ 0 (mod L)`, which makes `R` the identity point; under the usual pseudorandom-hash assumption this occurs with probability about 2^-252 per distinct signing input. A signer MUST NOT re-derive the nonce, retry with other randomness, or otherwise alter RFC 8032 signing to avoid it.
 
 ### 8.2 Hybrid verification
 
 To verify a `HybridSignature` against a `HybridPublicKey` over the same `msg`:
 
-1. `Ed25519.Verify(pub.ed25519, msg, sig.ed25519)` MUST return true.
-2. `ML-DSA-65.Verify(pub.ml_dsa_65, msg, sig.ml_dsa_65)` MUST return true.
+1. The Ed25519 acceptance algorithm of §8.2.1 MUST accept `sig.ed25519` for `pub.ed25519` and `msg`.
+2. `ML-DSA-65.Verify(pub.ml_dsa_65, msg, sig.ml_dsa_65)` MUST return true. This check is mandatory: an accepted Ed25519 component never replaces it.
 3. If either fails, the hybrid verification fails. **Fail-closed.**
+
+#### 8.2.1 Ed25519 acceptance algorithm
+
+This algorithm is normative and does not depend on any library's behavior. For v1: `msg` is exactly the signable byte sequence of §6.4 for the object being verified (for example the challenge bytes of §6.4.2), with no prefix, transcript, or context, and the ML-DSA-65 component keeps the empty context.
+
+Notation: `p = 2^255 - 19`; `d = -121665/121666 mod p`; `L = 2^252 + 27742317777372353535851937790883648493`, the order of the base point `B` of RFC 8032 §5.1; `O` is the identity point `(x = 0, y = 1)`, whose canonical encoding is the byte `0x01` followed by 31 zero bytes. Byte strings are read as little-endian integers.
+
+Input: the public key `A_enc`, the signature `R_enc || S_enc` (`R_enc` is its first 32 bytes and `S_enc` its last 32), and `msg`. The verifier accepts if and only if every step passes:
+
+1. **Lengths.** `A_enc` is exactly 32 bytes and the signature exactly 64 bytes.
+2. **Canonical encodings.** Decode `A_enc` and `R_enc` to points `A` and `R` with the point decoding of RFC 8032 §5.1.3: the low 255 bits are `y` and bit 255 is the parity (least significant bit) of `x`. Decoding fails if `y ≥ p`, if `(y^2 - 1)/(d*y^2 + 1)` has no square root modulo `p`, or if `x = 0` and the parity bit is set. Equivalently, a successfully decoded point re-encodes (RFC 8032 §5.1.2) to exactly the received 32 bytes. A decoding failure rejects the signature. A decoder that reduces `y` modulo `p` or ignores the parity bit of a zero `x` MUST NOT be used.
+3. **Canonical scalar.** Reject if `S = int(S_enc)` satisfies `S ≥ L`. Values that agree modulo `L` are not equivalent.
+4. **Prime-order subgroup, non-identity.** Reject unless `[L]A = O` and `A ≠ O`, and unless `[L]R = O` and `R ≠ O`. This rejects the identity, every small-order point (order 2, 4, or 8), and every mixed-order point (the sum of a non-identity point of the prime-order subgroup and a point of order 2, 4, or 8). Multiplying by the cofactor 8 is not a substitute for this check, because it does not detect mixed-order points.
+5. **Challenge.** `k = int(SHA-512(R_enc || A_enc || msg)) mod L`, hashing the received encodings, which step 2 has shown to be canonical.
+6. **Cofactorless equation.** Accept only if `[S]B = R + [k]A`.
+
+Non-canonical encodings and small-order or mixed-order keys or nonce points are never accepted, and the ZIP-215 rules or the cofactored equation `[8][S]B = [8]R + [8][k]A` alone are not sufficient for acceptance. An implementation MUST enforce every step above; it MAY reorder or combine the steps or call a library, but its decision on every input MUST equal this algorithm's. (Once steps 2 to 4 have passed, the cofactored and cofactorless equations agree, because 8 is invertible modulo `L`.) Library default verifiers differ from this algorithm and from each other on these edge classes.
+
+#### 8.2.2 Compatibility
+
+The algorithm of §8.2.1 is an intentional tightening of v1 verification. Earlier SDK releases checked the Ed25519 component with each library's default verifier, and those verifiers reached different decisions on non-canonical encodings, small-order and mixed-order points, and the cofactored equation; the explicit algorithm removes that difference. The Ed25519 component of every signature produced by RFC 8032 signing with a key pair derived as in §8.4 still passes §8.2.1, except one whose nonce point is the identity (§8.1; about 2^-252 per distinct signing input under the usual pseudorandom-hash assumption). The v1 signing bytes, wire format, key and signature sizes, and the mandatory ML-DSA-65 check are unchanged. This specification defines no relaxed or historical verification mode: a signature that §8.2.1 rejects is invalid.
 
 ### 8.3 Signature mode
 
@@ -1188,9 +1211,8 @@ Input: a `ProofBundle` and a `VerifyOptions` (§5.17) containing optional requir
    c. now >= cert.issued_at                         (else: not_yet_valid)
    d. if is_revoked(cert.cert_id): reject           (status: revoked)
    e. Hybrid signature verification:
-        Ed25519.Verify(cert.issuer_pub_key.ed25519,
-                       DelegationSignBytes(cert),
-                       cert.signature.ed25519)          == true
+        Ed25519 acceptance (§8.2.1) of cert.signature.ed25519
+            for cert.issuer_pub_key.ed25519 over DelegationSignBytes(cert)
         AND
         ML-DSA-65.Verify(cert.issuer_pub_key.ml_dsa_65,
                          DelegationSignBytes(cert),
@@ -1232,7 +1254,7 @@ Input: a `ProofBundle` and a `VerifyOptions` (§5.17) containing optional requir
 9. Challenge signature (hybrid):
    - Reconstruct the signable bytes from challenge, challenge_at, optional
      session_context, and optional stream_id/stream_seq per §6.4.2.
-   - Both Ed25519 AND ML-DSA-65 verify over the reconstructed signable
+   - Both Ed25519 (per §8.2.1) AND ML-DSA-65 verify over the reconstructed signable
      against agent_pub_key.{ed25519, ml_dsa_65}.
                                                     (else: bad_challenge_sig)
 
@@ -1304,6 +1326,8 @@ See `docs/AGENT_TO_AGENT.md` for detailed sequence diagrams of all three pattern
 ---
 
 ## 12. Versioning and forward compatibility
+
+Updated v1 implementations MUST apply §8.2.1 and the signer-output rule of §8.1. Previously released packages retain their original behavior; historical inspection MUST NOT authorize a live action or substitute for verification under §8.2.1. Wire format and signing bytes remain unchanged.
 
 - The `version` field on `DelegationCert` is the authoritative protocol version indicator.
 - A v1 verifier MUST reject any cert with `version != 1` (`version_mismatch`).
@@ -1378,7 +1402,7 @@ The `AnchorResolver` provider interface (§17.8) is unrelated to this binding: i
 
 ## 14. Conformance
 
-An implementation is conformant if, for every fixture in `testvectors/v1/*.json` (79 fixtures as of the v1.0.0-alpha.21 conformance set; alpha.15 had 63):
+An implementation MUST enforce the Ed25519 acceptance algorithm (§8.2.1) and signer-output rule (§8.1). An implementation is conformant if, for every fixture in `testvectors/v1/*.json` (79 fixtures as of the v1.0.0-alpha.21 conformance set; alpha.15 had 63):
 
 - For `kind: "verify"` fixtures: the implementation's canonical-signing-bytes hex matches `expected.delegation_sign_bytes_hex` for every cert; the challenge-signing-bytes hex matches `expected.challenge_sign_bytes_hex`; and running `Verify()` produces a `VerifyResult` equivalent to `expected.verify_result` (with `granted_scope` compared as a set).
 - For `kind: "scope"` fixtures: `ExpandScopes(scope_input)` matches `expected.expanded_scopes`.

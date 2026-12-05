@@ -8,6 +8,30 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
 
 ## Unreleased
 
+- SPEC-v2 now states what post-quantum assurance covers beyond signed
+  objects. New §7.16 (post-quantum interface authentication) defines three
+  ways to authenticate the interfaces a verdict and its release depend on
+  (clocks, stores, the independent checkpoint, providers, configuration and
+  the receiver): a hybrid authentication envelope under a pinned, role-bound
+  key; a symmetric envelope under HMAC-SHA-384 or KMAC256 with key lifecycle,
+  separation, replay and independence rules; or a channel whose whole trust
+  chain survives a break of RSA and elliptic-curve cryptography. It adds an
+  inventory of authority-bearing interfaces, freshness and identical-retry
+  rules, a confidentiality rule for secret authority-bearing material, a
+  verifier configuration declaration that reports whether every interface
+  qualifies, and the categories of the shared vectors. New §8.7
+  (post-quantum conformance boundary) separates what the Protocol guarantees
+  from what a deployment must meet to claim post-quantum conformance: trust
+  and status-key provisioning, request context and evidence sources,
+  signing-provider authorization and key custody, receiver handoffs, and
+  software integrity. Receipts remain historical evidence, a classical-only
+  external attestation is never sufficient evidence of release, and accepting
+  a risk never waives a normative requirement. No wire object, signing
+  transcript, verdict or release result changes. The envelope has its own
+  signing transcript and context and takes no code in the §4 registry. Every
+  SDK is to implement the envelope mechanisms and the classification; the
+  shared vectors and those implementations follow in later changes.
+
 - Moved the Rust SDK and every crate built on it (C, the Swift and Kotlin FFI
   layer, the Python v2 native extension, the Rust examples and demos) to
   `ed25519-dalek` 3.0 and `curve25519-dalek` 5.1, which fixes RUSTSEC-2026-0620

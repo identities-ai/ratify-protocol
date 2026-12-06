@@ -146,8 +146,8 @@ jobs:
       - name: install
         run: npm ci --no-audit --no-fund
 
-      - name: typecheck
-        run: npx tsc --noEmit
+      - name: typecheck (sources and tests)
+        run: npm run typecheck
 
       - name: full test suite
         run: npm test

@@ -206,6 +206,16 @@ jobs:
           RATIFY_REQUIRE_NATIVE: '1'
         run: pytest -v
 
+      # pqcrypto stays the v1 ML-DSA-65 backend until v1 support ends at
+      # 2.0.0. pyca/cryptography checks every ML-DSA-65 verification and
+      # signature the v1 suite makes as an independent implementation; any
+      # disagreement fails the job (tests/conftest.py).
+      - name: v1 ML-DSA-65 cross-check against pyca/cryptography
+        env:
+          RATIFY_REQUIRE_NATIVE: '1'
+          RATIFY_PYCA_MLDSA_CROSSCHECK: '1'
+        run: pytest -q
+
   # The v2 Python SDK is ratify_protocol.v2 in the same ratify-protocol
   # distribution as the v1 package above, installed with the [protocol-v2]
   # extra. Its native extension (ratify-protocol-native-v2) is built from

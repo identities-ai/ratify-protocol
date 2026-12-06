@@ -50,6 +50,10 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   1.88.
 - Raised the Python SDK's minimum `cryptography` version to 50.0, which
   excludes releases with published security advisories.
+- CI checks every ML-DSA-65 verification and signature of the Protocol v1
+  Python test suite with pyca/cryptography as an independent second
+  implementation and fails on any disagreement; pqcrypto remains the v1
+  ML-DSA-65 backend.
 - Release and CI builds use Go 1.27.4, which fixes a `net/http` server crash
   (GO-2026-6859) reachable from the `ratify-verifier` HTTP server.
 - **Go: `github.com/cloudflare/circl` 1.6.3 to 1.6.5, `golang.org/x/sys`

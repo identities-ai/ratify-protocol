@@ -5,6 +5,8 @@ cross-language conformance fails.
 """
 from __future__ import annotations
 
+import functools
+import importlib.resources
 import math
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -156,9 +158,13 @@ def _evaluate_constraint(
             return f"bad start time: {c.start}"
         if end is None:
             return f"bad end time: {c.end}"
+        # Only exact IANA zone names: host zone files may fold case or hold
+        # files that are not zones, and a malformed key raises ValueError.
         try:
+            if c.tz not in _iana_zone_names():
+                raise ZoneInfoNotFoundError(c.tz)
             zone = ZoneInfo(c.tz)
-        except ZoneInfoNotFoundError:
+        except (ZoneInfoNotFoundError, ValueError, OSError):
             return f'unknown timezone "{c.tz}"'
         local = datetime.fromtimestamp(now_sec, tz=timezone.utc).astimezone(zone)
         cur = local.hour * 60 + local.minute
@@ -254,6 +260,17 @@ def _point_in_polygon(lat: float, lon: float, poly: list[list[float]]) -> bool:
             inside = not inside
         j = i
     return inside
+
+
+@functools.lru_cache(maxsize=1)
+def _iana_zone_names() -> frozenset[str]:
+    """The exact zone names listed by the required tzdata package. Names are
+    matched here byte for byte, never through the filesystem."""
+    try:
+        text = importlib.resources.files("tzdata").joinpath("zones").read_text(encoding="utf-8")
+    except (ImportError, OSError):
+        return frozenset()
+    return frozenset(line for line in text.splitlines() if line)
 
 
 def _parse_hhmm(s: str) -> int | None:

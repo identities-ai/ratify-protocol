@@ -15,8 +15,8 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha384};
-use sha3::digest::{ExtendableOutput, Update, XofReader};
-use sha3::Shake256;
+use shake::{ExtendableOutput, Update, XofReader};
+use shake::Shake256;
 
 use super::constraints::{
     is_registered_constraint_type_v2, ConstraintV2, CONSTRAINT_MAX_AMOUNT, CONSTRAINT_MAX_RATE,

@@ -25,11 +25,13 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 
 	ratify "github.com/identities-ai/ratify-protocol/v2"
+	"github.com/identities-ai/ratify-protocol/v2/internal/timewindowcases"
 )
 
 // signCertBypassingIssuanceHygiene signs a cert directly with both key
@@ -2077,6 +2079,44 @@ func genConstraintTimeWindowWrapInside() *fixture {
 	)
 }
 
+// genTimeWindowCase builds constraint_time_window_<name> from the shared
+// cross-SDK case table (internal/timewindowcases), which the v2
+// verifier-ordering corpus also uses. The cert is valid from an hour before
+// the case instant, and the challenge is signed at that instant. Generation
+// fails if the reference verifier disagrees with the table.
+func genTimeWindowCase(index int, c timewindowcases.Case) *fixture {
+	human := newEntity("human_root", 0x01)
+	agent := newEntity("agent", 0x02)
+	name := "constraint_time_window_" + c.Name
+	cert := buildCertWithConstraints(
+		fmt.Sprintf("00000000-0000-0000-0001-%012x", index),
+		human, agent,
+		[]string{ratify.ScopeInfrastructureMonitor},
+		[]ratify.Constraint{{Type: ratify.ConstraintTimeWindow, Start: c.Start, End: c.End, TZ: c.TZ}},
+		c.Now-3600, c.Now+82800,
+	)
+	bundle := buildBundle(agent, []ratify.DelegationCert{cert}, deterministicChallenge(name), c.Now)
+	fx := buildConstraintFixture(
+		name,
+		fmt.Sprintf("time_window %s-%s %q: %s.", c.Start, c.End, c.TZ, c.Description),
+		[]entity{human, agent},
+		[]ratify.DelegationCert{cert},
+		&bundle,
+		ratify.VerifyOptions{RequiredScope: ratify.ScopeInfrastructureMonitor, Now: unixTime(c.Now)},
+		&verifierContextInput{},
+	)
+	got := fx.Expected.VerifyResult
+	switch {
+	case c.Allowed && !c.UnknownZone && got.Valid:
+	case !c.Allowed && !got.Valid && got.IdentityStatus == ratify.IdentityStatusConstraintDenied &&
+		strings.Contains(got.ErrorReason, "unknown timezone") == c.UnknownZone:
+	default:
+		panic(fmt.Errorf("%s: reference verifier returned valid=%v %s %q, which disagrees with the case table",
+			name, got.Valid, got.IdentityStatus, got.ErrorReason))
+	}
+	return fx
+}
+
 // constraint_max_speed_mps_denied — exceeds speed limit.
 func genConstraintMaxSpeedDenied() *fixture {
 	human := newEntity("human_root", 0x01)
@@ -3208,8 +3248,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	generators := fixtureGenerators
+	for i, c := range timewindowcases.Cases {
+		generators = append(generators, func() *fixture { return genTimeWindowCase(i+1, c) })
+	}
 	written := 0
-	for _, gen := range fixtureGenerators {
+	for _, gen := range generators {
 		fx := gen()
 		if err := writeFixture(*outDir, fx); err != nil {
 			fmt.Fprintf(os.Stderr, "write %s: %v\n", fx.Name, err)

@@ -8,10 +8,7 @@ use ratify_protocol::{
     verify_delegation_v2, HybridPrivateKey, HybridPublicKey, HybridSignature,
 };
 use serde_json::Value;
-use sha3::{
-    digest::{ExtendableOutput, Update, XofReader},
-    Shake256,
-};
+use shake::{ExtendableOutput, Shake256, Update, XofReader};
 
 fn vector() -> Value {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

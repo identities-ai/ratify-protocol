@@ -599,7 +599,7 @@ final class ClaimTests: XCTestCase {
         let vectors = Corpus.load("verifier-ordering.json").arr("vectors").filter {
             $0.obj("expected").s("stage") == "committed"
         }
-        XCTAssertEqual(vectors.count, 362)
+        XCTAssertEqual(vectors.count, 397)
         for vector in vectors {
             let name = vector.s("name")
             let evaluators = (vector["constraint_evaluators"] as? [[String: Any]] ?? []).map {

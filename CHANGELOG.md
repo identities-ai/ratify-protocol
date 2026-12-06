@@ -10,6 +10,11 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
 
 ### Changed
 
+- Raised the Python SDK's minimum `cryptography` version to 50.0, which
+  excludes releases with published security advisories. CI now checks every
+  ML-DSA-65 verification and signature of the Python test suite with
+  pyca/cryptography as an independent second implementation and fails on
+  any disagreement; pqcrypto remains the ML-DSA-65 backend.
 - Moved the Rust SDK and every crate built on it (C, the Python native
   extension and the Rust demo) to `ed25519-dalek` 3.0 and `curve25519-dalek`
   5.1, which fixes RUSTSEC-2026-0620 (incorrect scalar multiplication results

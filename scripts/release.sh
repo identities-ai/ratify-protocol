@@ -286,8 +286,21 @@ registry_state_crate() {
 # treat the registry's own "already exists" rejection as convergence, and
 # only that message — matching on exit codes masked a real 403 at alpha.13.
 publish_npm() {
-  local out
-  out=$( (cd sdks/typescript && npm publish --access public) 2>&1 ) && { echo "$out"; return 0; }
+  local out current_latest dist_tag
+  # Same rule as the CI release job: a v1 release takes the latest dist-tag
+  # only while latest is still a v1 version. Once a Protocol v2 release holds
+  # latest, v1 releases publish under the v1 dist-tag. Fail rather than guess.
+  current_latest=$(npm view @identities-ai/ratify-protocol dist-tags.latest) || {
+    echo "release: cannot read the npm latest dist-tag; refusing to guess" >&2
+    return 1
+  }
+  case "$current_latest" in
+    1.*) dist_tag=latest ;;
+    2.*) dist_tag=v1 ;;
+    *)   echo "release: unexpected npm latest dist-tag '$current_latest'" >&2; return 1 ;;
+  esac
+  echo "==> npm: publishing under dist-tag $dist_tag"
+  out=$( (cd sdks/typescript && npm publish --access public --tag "$dist_tag") 2>&1 ) && { echo "$out"; return 0; }
   echo "$out"
   if echo "$out" | grep -qiE "cannot publish over|previously published"; then
     echo "==> npm reports this version already exists (visibility lag) — converged"

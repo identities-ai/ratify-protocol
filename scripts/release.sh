@@ -14,11 +14,12 @@ usage() {
   cat >&2 <<'EOF'
 usage:
   make release-prepare VERSION=vX.Y.Z[-alpha.N|-beta.N|-rc.N]
-      From clean, up-to-date main: creates release/<version>, bumps all SDK
-      versions, runs the full cross-SDK gate, commits, pushes, opens the PR.
+      From clean, up-to-date release/v1: creates release/<version>, bumps all
+      SDK versions, runs the full cross-SDK gate, commits, pushes, opens the
+      PR against release/v1.
 
   make release-tag VERSION=vX.Y.Z[-alpha.N|-beta.N|-rc.N]
-      After the release PR is merged, from clean, up-to-date main: creates
+      After the release PR is merged, from clean, up-to-date release/v1: creates
       the protocol + sdk-* tags and pushes them. The tag push triggers the
       CI publish workflow — registry publishing is CI's job on this path.
 
@@ -27,9 +28,10 @@ usage:
       tag-triggered CI release run has definitively failed. Refuses to run
       without RELEASE_CI_FAILED=1 so it can never race the CI publish.
 
-Releases go through a PR like every other change to main. There is no
-single-step release: it required a direct push to main, which the branch
-ruleset forbids.
+Protocol v1 releases are cut from the release/v1 maintenance branch, and
+main carries Protocol v2. Releases go through a PR like every other
+change. There is no single-step release: it required a direct push to the
+release branch, which is not allowed.
 EOF
 }
 
@@ -53,6 +55,14 @@ fi
 if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]]; then
   echo "release: invalid VERSION '$VERSION' — vX.Y.Z with optional -alpha.N / -beta.N / -rc.N" >&2
   usage
+  exit 1
+fi
+
+# This copy of the script lives on the Protocol v1 maintenance branch and
+# releases only v1 versions from it.
+BASE_BRANCH="release/v1"
+if [[ "$VERSION" != v1.* ]]; then
+  echo "release: $BASE_BRANCH releases Protocol v1 only; '$VERSION' is not a v1 version" >&2
   exit 1
 fi
 
@@ -276,8 +286,21 @@ registry_state_crate() {
 # treat the registry's own "already exists" rejection as convergence, and
 # only that message — matching on exit codes masked a real 403 at alpha.13.
 publish_npm() {
-  local out
-  out=$( (cd sdks/typescript && npm publish --access public) 2>&1 ) && { echo "$out"; return 0; }
+  local out current_latest dist_tag
+  # Same rule as the CI release job: a v1 release takes the latest dist-tag
+  # only while latest is still a v1 version. Once a Protocol v2 release holds
+  # latest, v1 releases publish under the v1 dist-tag. Fail rather than guess.
+  current_latest=$(npm view @identities-ai/ratify-protocol dist-tags.latest) || {
+    echo "release: cannot read the npm latest dist-tag; refusing to guess" >&2
+    return 1
+  }
+  case "$current_latest" in
+    1.*) dist_tag=latest ;;
+    2.*) dist_tag=v1 ;;
+    *)   echo "release: unexpected npm latest dist-tag '$current_latest'" >&2; return 1 ;;
+  esac
+  echo "==> npm: publishing under dist-tag $dist_tag"
+  out=$( (cd sdks/typescript && npm publish --access public --tag "$dist_tag") 2>&1 ) && { echo "$out"; return 0; }
   echo "$out"
   if echo "$out" | grep -qiE "cannot publish over|previously published"; then
     echo "==> npm reports this version already exists (visibility lag) — converged"
@@ -397,17 +420,17 @@ create_github_release() {
     --title "Ratify Protocol $VERSION"
 }
 
-require_main() {
-  if [[ "$(git branch --show-current)" != "main" ]]; then
-    echo "release: must run from main" >&2
+require_base() {
+  if [[ "$(git branch --show-current)" != "$BASE_BRANCH" ]]; then
+    echo "release: must run from $BASE_BRANCH" >&2
     exit 1
   fi
 }
 
-require_main_up_to_date() {
-  git fetch origin main
-  if [[ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]]; then
-    echo "release: local main is not in sync with origin/main — pull first" >&2
+require_base_up_to_date() {
+  git fetch origin "$BASE_BRANCH"
+  if [[ "$(git rev-parse HEAD)" != "$(git rev-parse "origin/$BASE_BRANCH")" ]]; then
+    echo "release: local $BASE_BRANCH is not in sync with origin/$BASE_BRANCH; pull first" >&2
     exit 1
   fi
 }
@@ -425,9 +448,9 @@ current_npm_version() {
 
 prepare() {
   local branch="release/$VERSION"
-  require_main
+  require_base
   require_clean
-  require_main_up_to_date
+  require_base_up_to_date
   require_all_tags_absent
   if git rev-parse -q --verify "refs/heads/$branch" >/dev/null; then
     echo "release: branch already exists: $branch" >&2
@@ -472,7 +495,7 @@ PY
 
   if command -v gh >/dev/null 2>&1; then
     echo "==> Opening release PR"
-    gh pr create --base main \
+    gh pr create --base "$BASE_BRANCH" \
       --title "chore: release $VERSION" \
       --body "Coordinated version bump for $VERSION across all SDK manifests. Full cross-SDK gate passed locally; CI re-runs it here. After merge, run: \`make release-tag VERSION=$VERSION\`."
   else
@@ -493,14 +516,14 @@ publish_release() {
     echo "  re-run with RELEASE_CI_FAILED=1." >&2
     exit 1
   fi
-  require_main
+  require_base
   require_clean
-  require_main_up_to_date
+  require_base_up_to_date
 
   local live_version
   live_version="$(current_npm_version)"
   if [[ "$live_version" != "$NPM_VERSION" ]]; then
-    echo "release: main is at $live_version, expected $NPM_VERSION" >&2
+    echo "release: $BASE_BRANCH is at $live_version, expected $NPM_VERSION" >&2
     exit 1
   fi
   if ! git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null; then
@@ -522,14 +545,14 @@ tag_release() {
     echo "  races it. Use: make release-publish VERSION=$VERSION RELEASE_CI_FAILED=1" >&2
     exit 1
   fi
-  require_main
+  require_base
   require_clean
-  require_main_up_to_date
+  require_base_up_to_date
 
   local live_version
   live_version="$(current_npm_version)"
   if [[ "$live_version" != "$NPM_VERSION" ]]; then
-    echo "release: main is at $live_version, expected $NPM_VERSION — has the release-prepare PR been merged?" >&2
+    echo "release: $BASE_BRANCH is at $live_version, expected $NPM_VERSION; has the release-prepare PR been merged?" >&2
     exit 1
   fi
   ./scripts/check-release-sync.sh
@@ -549,7 +572,8 @@ tag_release() {
   git push origin "$VERSION"
   git push origin "${SDK_TAGS[@]}"
   echo "==> Verify the Release workflow started: gh run list --workflow=release.yml --limit 1"
-  echo "    If it did not, dispatch it manually: gh workflow run release.yml -f tag=$VERSION"
+  echo "    If it did not, dispatch it manually on the tag (a manual run checks out its ref):"
+  echo "    gh workflow run release.yml --ref $VERSION -f tag=$VERSION"
 
   echo "==> Registry publishing is CI-driven off the tag push (normal path)."
   echo "    Break-glass manual publish (only after the CI release run has"

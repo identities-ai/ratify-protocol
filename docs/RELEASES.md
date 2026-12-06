@@ -1,6 +1,6 @@
 # Release Process
 
-**How the Ratify Protocol, its test vectors, and every SDK stay in lockstep — and how the two-phase `make release-prepare` → PR merge → `make release-tag` flow creates coordinated protocol / SDK tags without ever pushing to main directly. Registry publishing is CI-driven off the tag; manual publishing (`make release-publish`, gated on `RELEASE_CI_FAILED=1`) is break-glass only.**
+**How the Ratify Protocol, its test vectors, and every SDK stay in lockstep, and how the two-phase `make release-prepare` → PR merge → `make release-tag` flow creates coordinated protocol / SDK tags without ever pushing directly to `main` or `release/v1`. Registry publishing is CI-driven off the tag; manual publishing (`make release-publish`, gated on `RELEASE_CI_FAILED=1`) is break-glass only.**
 
 Companion to [`SPEC.md`](../SPEC.md), [`SDKS.md`](SDKS.md), and [`TEST_PLAN.md`](TEST_PLAN.md).
 
@@ -46,14 +46,16 @@ Contributors who prefer to iterate on a language in their own repository may do 
 The release workflow accepts `dry_run` on a manual run. It builds everything,
 verifies the artifacts, and publishes nothing:
 
-```
-Actions → Release → Run workflow → tag: <the version currently on main>, dry_run: true
+```bash
+gh workflow run release.yml --ref release/v1 -f tag=<the version currently on release/v1> -f dry_run=true
 ```
 
-Use the version `main` already carries, not the one you are about to cut. The
-gate checks the tag against the SDK manifests, so asking for the next version
-fails before anything is built: `tag 1.0.0-alpha.21 ≠ rust 1.0.0-alpha.20`. A
-dry run rehearses publishing what is on `main`, which is the same artifact path
+Run it on `release/v1` (`--ref`): a manual run checks out the ref it runs on,
+and the default branch carries Protocol v2. Use the version `release/v1`
+already carries, not the one you are about to cut. The gate checks the tag
+against the SDK manifests, so asking for the next version fails before
+anything is built: `tag 1.0.0-alpha.21 ≠ rust 1.0.0-alpha.20`. A dry run
+rehearses publishing what is on `release/v1`, which is the same artifact path
 the next release will use.
 
 What runs: the test gate, the five-leg wheel matrix, the C library build, and
@@ -334,7 +336,7 @@ Critical security fixes (e.g., a verifier algorithm bug that accepts forgeries) 
 1. Report received via `security@identities.ai` per [`SECURITY.md`](../SECURITY.md).
 2. Private fix developed in a private fork with limited maintainer access.
 3. Coordinated 14-day embargo; major downstream integrators notified privately with the fix.
-4. Release day: the fix is merged to public main, a patch version is tagged, all SDKs publish, and the advisory is posted to the public security advisories channel.
+4. Release day: the fix is merged to `release/v1` for Protocol v1 (and to main for Protocol v2), a patch version is tagged, all SDKs publish, and the advisory is posted to the public security advisories channel.
 5. Post-embargo, a public retro is posted at `ratify.dev/security` (or equivalent) documenting the issue, impact, and fix.
 
 ## 10. The stable point
@@ -344,7 +346,7 @@ A release cycle is considered stable when:
 - All five SDKs (Go, TS, Python, Rust, C/C++) pass all 79 fixtures (by kind: 62 verify + 2 scope + 5 session-token + 5 transaction-receipt + 2 key-rotation + 1 revocation-list + 1 revocation-push + 1 witness-entry).
 - Determinism check passes (regen = zero diff).
 - The generator itself hasn't changed since the last release, OR its change is reviewed and new fixtures have been committed.
-- CI is green on main.
+- CI is green on `release/v1`.
 - No open security advisories affect this version.
 
 Only then do `make release-prepare VERSION=…` and `make release-tag VERSION=…` run without aborting on any of the preflight gates.
@@ -366,15 +368,18 @@ make release-tag VERSION=v1.0.0-alpha.22
 # Phase 3 — verify the workflow fired:
 gh run list --workflow=release.yml --limit 1
 #   if no run appeared (see §5.3.1):
-gh workflow run release.yml -f tag=v1.0.0-alpha.12
+gh workflow run release.yml --ref v1.0.0-alpha.22 -f tag=v1.0.0-alpha.22
 
-# Phase 4 — verify EVERY registry actually serves the new version.
+# Phase 4: verify EVERY registry actually serves the new version.
 # A green publish job is NOT proof: at alpha.13 a real 403 was masked as
 # success and only this step caught it. PyPI's index can lag ~1 minute.
-npm view @identities-ai/ratify-protocol version
-curl -s https://crates.io/api/v1/crates/ratify-protocol -A release-check | python3 -c 'import sys,json; print(json.load(sys.stdin)["crate"]["newest_version"])'
-curl -s https://crates.io/api/v1/crates/ratify-c -A release-check | python3 -c 'import sys,json; print(json.load(sys.stdin)["crate"]["newest_version"])'
-curl -s https://pypi.org/pypi/ratify-protocol/json | python3 -c 'import sys,json; print(json.load(sys.stdin)["info"]["version"])'
+# Query the exact version: once Protocol v2 holds the defaults, "latest"
+# and "newest" no longer name the v1 release.
+npm view @identities-ai/ratify-protocol@1.0.0-alpha.22 version
+npm view @identities-ai/ratify-protocol dist-tags            # latest, or v1 once v2 holds latest
+curl -s https://crates.io/api/v1/crates/ratify-protocol/1.0.0-alpha.22 -A release-check | python3 -c 'import sys,json; print(json.load(sys.stdin)["version"]["num"])'
+curl -s https://crates.io/api/v1/crates/ratify-c/1.0.0-alpha.22 -A release-check | python3 -c 'import sys,json; print(json.load(sys.stdin)["version"]["num"])'
+curl -s https://pypi.org/pypi/ratify-protocol/1.0.0a22/json | python3 -c 'import sys,json; print(json.load(sys.stdin)["info"]["version"])'
 gh release view <tag> --json assets --jq '[.assets[].name]'   # 6 C/C++ archives + testvectors
 ```
 
@@ -395,15 +400,15 @@ This is a stronger trust model than the manual flow for three reasons:
 ### 5.1 The release flow, end-to-end
 
 ```
-[ make release-prepare VERSION=v1.0.0-alpha.12 ]  ←  on your laptop
+[ make release-prepare VERSION=v1.0.0-alpha.22 ]  ←  on your laptop
                        │
                        │  release branch + version bumps + full local test
                        │  matrix + PR. Merged through the normal PR path
-                       │  (CI + DCO). No direct push to main, ever.
+                       │  (CI + DCO). No direct push to release/v1, ever.
                        ▼
-[ make release-tag VERSION=v1.0.0-alpha.12 ]      ←  on your laptop, post-merge
+[ make release-tag VERSION=v1.0.0-alpha.22 ]      ←  on your laptop, post-merge
                        │
-                       │  verifies main carries the bump, creates the
+                       │  verifies release/v1 carries the bump, creates the
                        │  protocol tag + five sdk-* sub-tags, pushes the
                        │  protocol tag alone, then the sdk-* tags.
                        ▼
@@ -464,7 +469,7 @@ Each publish job runs in its own GitHub Actions environment (`pypi-publish`, `cr
 9. C/C++ conformance and API tests pass through the C ABI
 10. Pushed tag matches every SDK's declared version (PEP 440 normalization included for Python)
 
-If any check fails, all publish jobs are skipped. No partial state is created. You fix the failure (via a normal PR to main), force-delete the tag (`git tag -d`, `git push --delete origin tagname`), then re-run `make release-tag`.
+If any check fails, all publish jobs are skipped. No partial state is created. You fix the failure (via a normal PR to `release/v1`), force-delete the tag (`git tag -d`, `git push --delete origin tagname`), then re-run `make release-tag`.
 
 ### 5.3.1 If the Release workflow never started
 
@@ -474,7 +479,7 @@ GitHub does not create push events when **more than three tags arrive in a singl
 
 ```bash
 gh run list --workflow=release.yml --limit 1        # confirm nothing started
-gh workflow run release.yml -f tag=v1.0.0-alpha.11  # documented fallback — same gates, same publishes
+gh workflow run release.yml --ref v1.0.0-alpha.22 -f tag=v1.0.0-alpha.22  # documented fallback: same gates, same publishes
 ```
 
 The dispatch path is byte-equivalent to the tag path: `RELEASE_TAG` is normalized at the top of the workflow, and gate-tests re-run everything on a fresh runner either way.
@@ -492,4 +497,4 @@ Publishing to four registries is not atomic. If PyPI succeeds and crates.io fail
 
 The release workflow marks the GitHub Release as pre-release automatically if the tag contains `alpha`, `beta`, or `rc`. PyPI / crates.io / npm all understand semver pre-release suffixes natively — installers default to skipping them unless explicitly asked. This means alpha consumers self-select via `pip install ratify-protocol==1.0.0a10` (explicit) rather than catching alphas accidentally on `pip install ratify-protocol`.
 
-This is the right behavior during the alpha series. When `v1.0.0` (stable) ships, the same workflow will produce a non-prerelease GitHub Release and the registries will surface it as the default install target.
+This is the right behavior during the alpha series. Protocol v1 support terms will be announced with Protocol v2 `2.0.0`; until then v1 releases are prereleases, and which version a default npm install resolves to follows the dist-tag rule in §4.1.

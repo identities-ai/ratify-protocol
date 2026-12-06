@@ -572,7 +572,8 @@ tag_release() {
   git push origin "$VERSION"
   git push origin "${SDK_TAGS[@]}"
   echo "==> Verify the Release workflow started: gh run list --workflow=release.yml --limit 1"
-  echo "    If it did not, dispatch it manually: gh workflow run release.yml -f tag=$VERSION"
+  echo "    If it did not, dispatch it manually on the tag (a manual run checks out its ref):"
+  echo "    gh workflow run release.yml --ref $VERSION -f tag=$VERSION"
 
   echo "==> Registry publishing is CI-driven off the tag push (normal path)."
   echo "    Break-glass manual publish (only after the CI release run has"

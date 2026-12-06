@@ -27,6 +27,10 @@ Beyond the one-shot delegate → present → verify round trip, this SDK impleme
 npm install @identities-ai/ratify-protocol@1.0.0-alpha.21
 ```
 
+The SDK needs Node.js 20.19.0 or newer, the minimum its noble cryptography
+dependencies support, and CI tests that exact version. For production, use a
+current Node.js LTS release.
+
 ## Three verbs, three examples
 
 ### 1. DELEGATE — a human authorizes an agent

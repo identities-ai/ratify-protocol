@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"math"
 	"time"
+
+	"github.com/identities-ai/ratify-protocol/v2/internal/tzdbv2"
 )
 
 // ConstraintEvaluator is a pluggable evaluator for extension constraint
@@ -162,7 +164,11 @@ func evaluateConstraint(c Constraint, certID string, ctx VerifierContext, now ti
 		if c.TZ == "" || c.Start == "" || c.End == "" {
 			return fmt.Errorf("malformed time_window: tz/start/end required")
 		}
-		loc, err := time.LoadLocation(c.TZ)
+		// Zones come from the pinned IANA release embedded for v2 (SPEC-v2
+		// §5.2), matched exactly. time.LoadLocation would read the host's
+		// zone files, which can fold case, and would resolve "Local" to the
+		// verifier's own zone, so the verdict would depend on the machine.
+		loc, err := tzdbv2.Load(c.TZ)
 		if err != nil {
 			return fmt.Errorf("unknown timezone %q", c.TZ)
 		}

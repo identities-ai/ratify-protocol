@@ -30,7 +30,7 @@ use ratify_c::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha384};
-use sha3::digest::{ExtendableOutput, Update, XofReader};
+use shake::{ExtendableOutput, Update, XofReader};
 use v2c_common::*;
 
 const NOW: i64 = 1_800_000_000;
@@ -236,7 +236,7 @@ fn sha384(b: &[u8]) -> Vec<u8> {
 }
 
 fn shake256_64(b: &[u8]) -> Vec<u8> {
-    let mut h = sha3::Shake256::default();
+    let mut h = shake::Shake256::default();
     h.update(b);
     let mut out = vec![0u8; 64];
     h.finalize_xof().read(&mut out);

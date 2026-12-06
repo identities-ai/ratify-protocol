@@ -3,6 +3,7 @@
 // cross-language conformance fails.
 
 import { MAX_IDENTIFIER_LENGTH_BYTES } from "./types.js";
+import { IANA_ZONE_NAMES_2025C } from "./tzdb_names_2025c.js";
 import type {
   Constraint,
   ConstraintEvaluator,
@@ -194,6 +195,9 @@ function evaluateConstraint(
       const end = parseHHMM(c.end);
       if (start === null) return `bad start time: ${c.start}`;
       if (end === null) return `bad end time: ${c.end}`;
+      // Only exact IANA zone names. Intl matches names without regard to
+      // case and also accepts UTC offsets such as "+05:30".
+      if (!IANA_ZONE_NAMES_2025C.has(c.tz)) return `unknown timezone "${c.tz}"`;
       // Get current local time in the declared zone.
       let parts: Intl.DateTimeFormatPart[];
       try {

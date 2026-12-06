@@ -13,7 +13,7 @@ use alloc::{format, string::String, string::ToString, vec::Vec};
 use ed25519_dalek::{Signature as EdSignature, Signer as _, SigningKey, VerifyingKey};
 use fips204::ml_dsa_65;
 use fips204::traits::{SerDes, Signer as MlSigner, Verifier as MlVerifier};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Digest, Sha256};
 
 use crate::canonical::{

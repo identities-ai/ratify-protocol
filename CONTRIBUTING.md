@@ -24,7 +24,7 @@ The flow:
      • Go tests
      • Test vectors regenerate byte-identical
      • Release metadata stays in sync
-     • SDK conformance across Go, TypeScript, Python, Rust, and C (82 fixtures each)
+     • SDK conformance across Go, TypeScript, Python, Rust, and C (119 fixtures each)
      • DCO sign-off
 6. Address review feedback. Every inline comment thread must be resolved.
 7. If `main` moved while the PR was open: click "Update branch" — strict
@@ -89,7 +89,7 @@ npm install
 npm test
 ```
 
-All 82 fixtures must pass in every SDK (Go, TypeScript, Python, Rust, C). If a change breaks the TS conformance but passes Go, or vice versa, the implementations have drifted; fix the divergence before the PR is merged.
+All 119 fixtures must pass in every SDK (Go, TypeScript, Python, Rust, C). If a change breaks the TS conformance but passes Go, or vice versa, the implementations have drifted; fix the divergence before the PR is merged.
 
 ## Canonical serialization
 

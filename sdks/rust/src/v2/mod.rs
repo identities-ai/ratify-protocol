@@ -14,7 +14,7 @@ pub mod errors;
 pub(crate) mod json;
 pub mod limits;
 pub mod operation_context;
-pub(crate) mod tzdb;
+pub(crate) use crate::tzdb;
 pub mod signer;
 pub mod wire;
 

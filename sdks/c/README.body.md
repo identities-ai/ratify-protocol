@@ -442,7 +442,7 @@ emitted by proof-bundle verification through this SDK.
 
 ## Conformance
 
-The C SDK is validated against the same 79 canonical cross-language test
+The C SDK is validated against the same 82 canonical cross-language test
 vectors as the Go, TypeScript, Python, and Rust SDKs.
 
 ```bash

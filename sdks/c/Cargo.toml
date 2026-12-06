@@ -67,7 +67,11 @@ serde_json = "1"
 opt-level    = "z"   # optimise for binary size (smallest output)
 lto          = true  # link-time optimisation removes dead code across crates
 codegen-units = 1    # single codegen unit enables maximum LTO effectiveness
-panic        = "abort"  # no stack-unwinding machinery; critical for no_std targets
+# Unwind, not abort: the signing exports catch a signer-output failure at the
+# C ABI boundary (catch_signing in src/lib.rs) and return an error. With
+# abort, that containment is inert and the failure terminates the host
+# process. An unguarded panic still cannot cross the C ABI: it aborts there.
+panic        = "unwind"
 strip        = "symbols" # strip debug symbols from the final library
 
 # Debug builds keep full debug info and no size pressure.

@@ -1,12 +1,9 @@
 """Strict Ed25519 encoding checks for the v1 acceptance algorithm (SPEC
 §8.2.1).
 
-A copy of ``ratify_protocol.v2._ed25519_strict`` (everything after this
-docstring is identical, which tests/test_ed25519_acceptance.py checks), so
-the v1 package never imports v2. ``valid_prime_order_point`` accepts exactly
-a canonical encoding (y < p, and no negative zero x) of an on-curve point P
-with [L]P = identity and P != identity, which rejects small-order and
-mixed-order points. ``valid_canonical_scalar`` accepts exactly 32-byte
+``valid_prime_order_point`` accepts exactly a canonical encoding (y < p,
+and no negative zero x) of an on-curve point P with [L]P = identity and
+P != identity, which rejects small-order and mixed-order points. ``valid_canonical_scalar`` accepts exactly 32-byte
 little-endian scalars below the group order L.
 """
 from __future__ import annotations

@@ -375,10 +375,10 @@ The 82 fixtures in `testvectors/v1/` are the canonical conformance set. **Any im
 
 | Implementation | Language | Conformance (`main`) | Install (latest release) |
 |---|---|---|---|
-| `github.com/identities-ai/ratify-protocol` | Go | ✅ 79/79 | `go get github.com/identities-ai/ratify-protocol@v1.0.0-alpha.21` |
-| `@identities-ai/ratify-protocol` | TypeScript | ✅ 79/79 | `npm install @identities-ai/ratify-protocol` |
-| `ratify-protocol` | Python | ✅ 79/79 | `pip install ratify-protocol==1.0.0a21` |
-| `ratify-protocol` | Rust | ✅ 79/79 | `cargo add ratify-protocol@1.0.0-alpha.21` |
+| `github.com/identities-ai/ratify-protocol` | Go | ✅ 82/82 | `go get github.com/identities-ai/ratify-protocol@v1.0.0-alpha.21` |
+| `@identities-ai/ratify-protocol` | TypeScript | ✅ 82/82 | `npm install @identities-ai/ratify-protocol` |
+| `ratify-protocol` | Python | ✅ 82/82 | `pip install ratify-protocol==1.0.0a21` |
+| `ratify-protocol` | Rust | ✅ 82/82 | `cargo add ratify-protocol@1.0.0-alpha.21` |
 | `sdks/c/` (`libratify_c`) | C / C++ | ✅ full C ABI conformance | pre-built archives or build from source: `sdks/c/` (Apache-2.0) |
 | *Swift* | — | planned | mobile wallet |
 | *Java / Kotlin* | — | planned | Android / JVM |

@@ -36,7 +36,9 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   (SPEC §8.1). The only such output has the identity as its nonce point,
   about 2^-252 per signing input. Nonce derivation is unchanged. The Rust
   `sign_both` panics in that case, because it has no error result; the C ABI
-  returns an error instead. Key rotation statements are signed with both
+  returns an error instead. For that, the C SDK's release profile now uses
+  `panic = "unwind"` instead of `"abort"`; a panic that is not caught still
+  aborts at the C ABI boundary. Key rotation statements are signed with both
   keys before either signature is written.
 - Added shared Ed25519 acceptance vectors: `testvectors/v1/ed25519_acceptance.json`
   (new fixture kind `ed25519_acceptance`, 27 cases) and two `verify`
@@ -45,7 +47,8 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   fixtures, and every SDK runs them. The cases are the same 27 as Protocol v2's
   `ed25519-acceptance.json`.
 - Updated TypeScript crypto dependencies to noble Ed25519 3.2, hashes 2.4
-  and post-quantum 0.7.1.
+  and post-quantum 0.7.1. The TypeScript SDK now declares Node.js 20.19.0
+  or newer, which those packages require.
 
 ## v1.0.0-alpha.21 (2026-10-29)
 

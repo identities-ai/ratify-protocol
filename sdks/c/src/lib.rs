@@ -395,31 +395,8 @@ pub struct RatifyVerifyResult(pub(crate) VerifyResult);
 // Internal helpers
 // ============================================================================
 
-/// Unit tests only: makes the next signing call on this thread fail inside
-/// `catch_signing`, as a rejected RFC 8032 output does (SPEC §8.1), so
-/// src/signing_failure_tests.rs can drive the real exports through that path.
-#[cfg(test)]
-pub(crate) mod test_hook {
-    use std::cell::Cell;
-
-    std::thread_local! {
-        pub(crate) static FAIL_NEXT_SIGNING: Cell<bool> = const { Cell::new(false) };
-    }
-
-    pub(crate) fn fail_next_signing() {
-        FAIL_NEXT_SIGNING.with(|flag| flag.set(true));
-    }
-}
-
 /// Contain signer failures before they cross the C ABI.
 fn catch_signing<T>(err_out: *mut *mut c_char, f: impl FnOnce() -> T) -> Option<T> {
-    let f = move || {
-        #[cfg(test)]
-        if test_hook::FAIL_NEXT_SIGNING.with(|flag| flag.replace(false)) {
-            panic!("Ed25519 signing output invalid");
-        }
-        f()
-    };
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
         Ok(value) => Some(value),
         Err(_) => {

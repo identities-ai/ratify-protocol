@@ -3,16 +3,20 @@
 //! When the Rust signer refuses its own RFC 8032 output it panics, because
 //! `sign_both` has no error result. Every C export that signs must catch that
 //! in `catch_signing` and return its documented error with no output, so the
-//! host process survives and never receives a signature. These tests drive
-//! each signing export through the unit-test-only hook in `catch_signing`;
-//! the signer's own refusal of an identity nonce point is tested in the Rust
-//! SDK. A new signing export needs a test here.
+//! host process survives and never receives a signature. These tests make
+//! the real signer panic inside `sign_both` (a truncated ML-DSA-65 secret
+//! key in the handle; no key can be made to yield an identity nonce point)
+//! and drive each signing export into it. A signing call outside the guard
+//! would unwind into an `extern "C"` function, which aborts the test
+//! process. The signer's own refusal of an identity nonce point is tested
+//! in the Rust SDK. A new signing export needs a test here.
 
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::ptr;
 
-use crate::test_hook::fail_next_signing;
+use ratify_protocol::HybridPrivateKey;
+
 use crate::*;
 
 const SIGNING_FAILED: &str = "signing failed; no signature emitted";
@@ -30,13 +34,11 @@ unsafe fn take_err(err: *mut c_char) -> String {
     s
 }
 
-/// The hook fired inside the export's guard: it was consumed, so the export
-/// reached `catch_signing`.
-fn assert_hook_consumed() {
-    assert!(
-        !test_hook::FAIL_NEXT_SIGNING.with(|flag| flag.get()),
-        "the export returned without reaching catch_signing"
-    );
+/// Makes `sign_both` panic for this key until the returned bytes are put back.
+unsafe fn break_signer(key: *mut HybridPrivateKey) -> Vec<u8> {
+    let saved = (*key).ml_dsa_65.clone();
+    (*key).ml_dsa_65.truncate(16);
+    saved
 }
 
 struct Setup {
@@ -84,14 +86,20 @@ unsafe fn teardown(s: Setup) {
     ratify_human_root_free(s.root);
 }
 
-/// Runs a status-returning export twice: armed, it must return
-/// RatifyErrCrypto with `*out` NULL and the error set; unarmed, it must
-/// succeed, so one refused signature does not leave the library unusable.
-unsafe fn check_status_export<T>(name: &str, mut call: impl FnMut(*mut *mut T, *mut *mut c_char) -> RatifyStatus, free: unsafe extern "C" fn(*mut T)) {
+/// Runs a status-returning export twice: with a failing signer, it must
+/// return RatifyErrCrypto with `*out` NULL and the error set; with the key
+/// restored, it must succeed, so one refused signature does not leave the
+/// library unusable.
+unsafe fn check_status_export<T>(
+    name: &str,
+    key: *mut HybridPrivateKey,
+    mut call: impl FnMut(*mut *mut T, *mut *mut c_char) -> RatifyStatus,
+    free: unsafe extern "C" fn(*mut T),
+) {
     let (mut out, mut err) = (sentinel::<T>(), ptr::null_mut());
-    fail_next_signing();
+    let saved = break_signer(key);
     assert_eq!(call(&mut out, &mut err), RatifyStatus::RatifyErrCrypto, "{name}");
-    assert_hook_consumed();
+    (*key).ml_dsa_65 = saved;
     assert!(out.is_null(), "{name} left an output after a refused signature");
     assert_eq!(take_err(err), SIGNING_FAILED, "{name}");
 
@@ -102,11 +110,12 @@ unsafe fn check_status_export<T>(name: &str, mut call: impl FnMut(*mut *mut T, *
 }
 
 /// The same for an export that returns a string: NULL and the error set.
-unsafe fn check_string_export(name: &str, mut call: impl FnMut(*mut *mut c_char) -> *mut c_char) {
+unsafe fn check_string_export(name: &str, key: *mut HybridPrivateKey, mut call: impl FnMut(*mut *mut c_char) -> *mut c_char) {
     let mut err = ptr::null_mut();
-    fail_next_signing();
-    assert!(call(&mut err).is_null(), "{name} returned a signature after a refused signature");
-    assert_hook_consumed();
+    let saved = break_signer(key);
+    let out = call(&mut err);
+    (*key).ml_dsa_65 = saved;
+    assert!(out.is_null(), "{name} returned a signature after a refused signature");
     assert_eq!(take_err(err), SIGNING_FAILED, "{name}");
 
     let mut err = ptr::null_mut();
@@ -122,6 +131,7 @@ fn delegation_issue() {
         let scopes = CString::new(r#"["meeting:attend"]"#).unwrap();
         check_status_export(
             "ratify_delegation_issue",
+            ptr::addr_of_mut!((*s.root).1),
             |out, err| ratify_delegation_issue(s.root, s.agent, scopes.as_ptr(), NOW, NOW + 3600, out, err),
             ratify_delegation_cert_free,
         );
@@ -136,6 +146,7 @@ fn proof_bundle_create() {
         let challenge = [8u8; 32];
         check_status_export(
             "ratify_proof_bundle_create",
+            ptr::addr_of_mut!((*s.agent).1),
             |out, err| ratify_proof_bundle_create(s.agent, s.cert_json.as_ptr(), challenge.as_ptr(), 32, NOW, out, err),
             ratify_proof_bundle_free,
         );
@@ -150,6 +161,7 @@ fn proof_bundle_create_with_context() {
         let (challenge, context) = ([8u8; 32], [9u8; 32]);
         check_status_export(
             "ratify_proof_bundle_create_with_context",
+            ptr::addr_of_mut!((*s.agent).1),
             |out, err| {
                 ratify_proof_bundle_create_with_context(
                     s.agent, s.cert_json.as_ptr(), challenge.as_ptr(), 32, NOW, context.as_ptr(), 32, out, err,
@@ -167,6 +179,7 @@ fn receipt_issue() {
         let s = setup();
         check_status_export(
             "ratify_receipt_issue",
+            ptr::addr_of_mut!((*s.root).1),
             |out, err| ratify_receipt_issue(s.bundle, s.result, s.root, ptr::null(), 0, NOW, out, err),
             ratify_receipt_free,
         );
@@ -181,6 +194,7 @@ fn revocation_list_issue() {
         let revoked = CString::new(r#"["cert-1"]"#).unwrap();
         check_status_export(
             "ratify_revocation_list_issue",
+            ptr::addr_of_mut!((*s.root).1),
             |out, err| ratify_revocation_list_issue(s.root, revoked.as_ptr(), NOW, out, err),
             ratify_revocation_list_free,
         );
@@ -195,6 +209,7 @@ fn revocation_push_issue() {
         let revoked = CString::new(r#"["cert-1"]"#).unwrap();
         check_status_export(
             "ratify_revocation_push_issue",
+            ptr::addr_of_mut!((*s.root).1),
             |out, err| ratify_revocation_push_issue(s.root, revoked.as_ptr(), 1, NOW, out, err),
             ratify_revocation_push_free,
         );
@@ -209,6 +224,7 @@ fn witness_entry_issue() {
         let data = b"entry";
         check_status_export(
             "ratify_witness_entry_issue",
+            ptr::addr_of_mut!((*s.root).1),
             |out, err| ratify_witness_entry_issue(s.root, data.as_ptr(), data.len(), NOW, ptr::null(), 0, out, err),
             ratify_witness_entry_free,
         );
@@ -225,6 +241,7 @@ fn key_rotation_issue() {
         let reason = CString::new("routine").unwrap();
         check_status_export(
             "ratify_key_rotation_issue",
+            ptr::addr_of_mut!((*new_root).1),
             |out, err| ratify_key_rotation_issue(s.root, new_root, reason.as_ptr(), NOW, out, err),
             ratify_key_rotation_free,
         );
@@ -239,13 +256,13 @@ fn agent_sign_challenge() {
         let s = setup();
         let (challenge, context, stream) = ([8u8; 32], [9u8; 32], [10u8; 32]);
         // All three dispatch arms: plain, session context, and stream.
-        check_string_export("ratify_agent_sign_challenge", |err| {
+        check_string_export("ratify_agent_sign_challenge", ptr::addr_of_mut!((*s.agent).1), |err| {
             ratify_agent_sign_challenge(s.agent, challenge.as_ptr(), 32, NOW, ptr::null(), 0, ptr::null(), 0, 0, err)
         });
-        check_string_export("ratify_agent_sign_challenge (session context)", |err| {
+        check_string_export("ratify_agent_sign_challenge (session context)", ptr::addr_of_mut!((*s.agent).1), |err| {
             ratify_agent_sign_challenge(s.agent, challenge.as_ptr(), 32, NOW, context.as_ptr(), 32, ptr::null(), 0, 0, err)
         });
-        check_string_export("ratify_agent_sign_challenge (stream)", |err| {
+        check_string_export("ratify_agent_sign_challenge (stream)", ptr::addr_of_mut!((*s.agent).1), |err| {
             ratify_agent_sign_challenge(s.agent, challenge.as_ptr(), 32, NOW, context.as_ptr(), 32, stream.as_ptr(), 32, 1, err)
         });
         teardown(s);
@@ -274,7 +291,7 @@ fn transaction_receipt_sign_party() {
         });
         let receipt = CString::new(receipt.to_string()).unwrap();
         let party = CString::new(agent_id.as_str()).unwrap();
-        check_string_export("ratify_transaction_receipt_sign_party", |err| {
+        check_string_export("ratify_transaction_receipt_sign_party", ptr::addr_of_mut!((*s.agent).1), |err| {
             ratify_transaction_receipt_sign_party(receipt.as_ptr(), party.as_ptr(), s.agent, err)
         });
         teardown(s);

@@ -45,6 +45,8 @@
 
 pub mod advanced;
 pub use advanced::*;
+#[cfg(test)]
+mod signing_failure_tests;
 
 // ============================================================================
 // Custom entropy source (for embedded targets without OS RNG)
@@ -393,20 +395,18 @@ pub struct RatifyVerifyResult(pub(crate) VerifyResult);
 // Internal helpers
 // ============================================================================
 
-/// Test-only: makes the next signing call on this thread fail inside
+/// Unit tests only: makes the next signing call on this thread fail inside
 /// `catch_signing`, as a rejected RFC 8032 output does (SPEC §8.1), so
-/// tests/signing_failure.rs can drive the real exports through that path.
-/// Compiled only with the `signing-failure-test-hook` feature, which only
-/// this crate's own tests enable; never enable it in a shipped build.
-#[cfg(feature = "signing-failure-test-hook")]
-pub mod test_hook {
+/// src/signing_failure_tests.rs can drive the real exports through that path.
+#[cfg(test)]
+pub(crate) mod test_hook {
     use std::cell::Cell;
 
     std::thread_local! {
         pub(crate) static FAIL_NEXT_SIGNING: Cell<bool> = const { Cell::new(false) };
     }
 
-    pub fn fail_next_signing() {
+    pub(crate) fn fail_next_signing() {
         FAIL_NEXT_SIGNING.with(|flag| flag.set(true));
     }
 }
@@ -414,7 +414,7 @@ pub mod test_hook {
 /// Contain signer failures before they cross the C ABI.
 fn catch_signing<T>(err_out: *mut *mut c_char, f: impl FnOnce() -> T) -> Option<T> {
     let f = move || {
-        #[cfg(feature = "signing-failure-test-hook")]
+        #[cfg(test)]
         if test_hook::FAIL_NEXT_SIGNING.with(|flag| flag.replace(false)) {
             panic!("Ed25519 signing output invalid");
         }

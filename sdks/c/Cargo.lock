@@ -625,7 +625,6 @@ version = "1.0.0-alpha.21"
 dependencies = [
  "cbindgen",
  "getrandom 0.2.17",
- "ratify-c",
  "ratify-protocol",
  "serde",
  "serde_json",

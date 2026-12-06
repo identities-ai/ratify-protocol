@@ -354,11 +354,8 @@ jobs:
       - name: input-bound boundary tests
         run: cargo test --test bounds
 
-      - name: library unit tests
+      - name: library unit tests (every signing export fails closed)
         run: cargo test --lib
-
-      - name: signing failure at every signing export
-        run: cargo test --test signing_failure
 
   dco:
     name: DCO sign-off

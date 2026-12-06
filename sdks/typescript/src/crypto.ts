@@ -8,7 +8,7 @@
 // Every sign produces BOTH component signatures. Every verify checks BOTH;
 // either failure fails the whole signature.
 
-import { verifyEd25519Strict } from "./ed25519_strict.js";
+import { rfc8032SignAsync, verifyEd25519Strict } from "./ed25519_strict.js";
 import * as ed from "@noble/ed25519";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { sha256 } from "@noble/hashes/sha2.js";
@@ -351,7 +351,7 @@ export async function signBoth(
   msg: Uint8Array,
   priv: HybridPrivateKey,
 ): Promise<HybridSignature> {
-  const edSig = await ed.signAsync(msg, priv.ed25519);
+  const edSig = await rfc8032SignAsync(msg, priv.ed25519);
   if (!(await verifyEd25519Strict(edSig, msg, await ed.getPublicKeyAsync(priv.ed25519)))) {
     throw new Error("Ed25519 signing output invalid");
   }

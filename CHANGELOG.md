@@ -20,11 +20,30 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   or newer to build the library, because `sha2` 0.11 (required by
   `ed25519-dalek` 3) declares that minimum. Their library builds previously
   needed Rust 1.85 at most.
-
-- Unified Ed25519 acceptance and signer-output validation across the v1
-  SDKs (SPEC §8.1 and §8.2.1). Verification rejects invalid encodings and
-  points outside the non-identity prime-order subgroup. Wire format and
-  mandatory ML-DSA-65 verification are unchanged.
+- Specified one Ed25519 acceptance algorithm for Protocol v1 (SPEC §8.2.1),
+  the same checks as Protocol v2: canonical encodings of `A` and `R`,
+  `S < L`, `A` and `R` non-identity points of the prime-order subgroup, and
+  the cofactorless equation. Earlier releases checked the Ed25519 component
+  with each library's default verifier, and those verifiers disagreed on
+  non-canonical encodings, small-order and mixed-order points, and the
+  cofactored equation. The Go, TypeScript, Python, Rust and C SDKs now apply
+  this algorithm. This is an intentional tightening with no relaxed or
+  historical mode: a signature that only a library default accepted no
+  longer verifies. Signing bytes, wire format and the mandatory ML-DSA-65
+  check are unchanged.
+- Every v1 signer now checks its own RFC 8032 Ed25519 output against the
+  acceptance algorithm and fails closed, emitting nothing, if it is rejected
+  (SPEC §8.1). The only such output has the identity as its nonce point,
+  about 2^-252 per signing input. Nonce derivation is unchanged. The Rust
+  `sign_both` panics in that case, because it has no error result; the C ABI
+  returns an error instead. Key rotation statements are signed with both
+  keys before either signature is written.
+- Added shared Ed25519 acceptance vectors: `testvectors/v1/ed25519_acceptance.json`
+  (new fixture kind `ed25519_acceptance`, 27 cases) and two `verify`
+  fixtures, `reject_ed25519_identity_r_cert.json` and
+  `reject_ed25519_identity_agent_key.json`. The v1 conformance set is now 82
+  fixtures, and every SDK runs them. The cases are the same 27 as Protocol v2's
+  `ed25519-acceptance.json`.
 - Updated TypeScript crypto dependencies to noble Ed25519 3.2, hashes 2.4
   and post-quantum 0.7.1.
 

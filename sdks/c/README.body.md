@@ -472,7 +472,7 @@ cargo test --test advanced
 # Protocol input bounds (max scopes, constraints, lengths, JSON nesting, bundle bytes; 7 tests)
 cargo test --test bounds
 
-# Conformance tests (79/79 fixtures)
+# Conformance tests (82/82 fixtures)
 cargo test --test conformance
 
 # Cross-architecture via QEMU (requires `cross`)

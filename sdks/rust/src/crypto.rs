@@ -370,6 +370,29 @@ fn little_endian_ge(left: &[u8], right: &[u8; 32]) -> bool {
     left.iter().rev().cmp(right.iter().rev()).is_ge()
 }
 
+/// RFC 8032 Ed25519 signing. In this crate's unit tests only, the output can
+/// be replaced with the one the acceptance algorithm rejects (an identity
+/// nonce point), which no key can practically be made to produce.
+pub(crate) fn rfc8032_sign(key: &SigningKey, msg: &[u8]) -> [u8; 64] {
+    #[cfg(all(test, feature = "std"))]
+    if let Some(sign) = test_hooks::ED25519_SIGN.with(|hook| hook.get()) {
+        return sign(key, msg);
+    }
+    key.sign(msg).to_bytes()
+}
+
+#[cfg(all(test, feature = "std"))]
+pub(crate) mod test_hooks {
+    use ed25519_dalek::SigningKey;
+    use std::cell::Cell;
+
+    pub(crate) type Sign = fn(&SigningKey, &[u8]) -> [u8; 64];
+
+    std::thread_local! {
+        pub(crate) static ED25519_SIGN: Cell<Option<Sign>> = const { Cell::new(None) };
+    }
+}
+
 /// The Ed25519 acceptance algorithm of SPEC §8.2.1: canonical non-identity
 /// prime-order A and R, canonical S, then the cofactorless equation (`verify_strict`).
 pub(crate) fn ed25519_verify_strict(public_key: &[u8], msg: &[u8], sig: &[u8]) -> Result<(), String> {
@@ -388,8 +411,8 @@ pub fn sign_both(msg: &[u8], priv_key: &HybridPrivateKey) -> HybridSignature {
     let mut ed_seed = [0u8; 32];
     ed_seed.copy_from_slice(&priv_key.ed25519[..32]);
     let ed_sk = SigningKey::from_bytes(&ed_seed);
-    let ed_sig = ed_sk.sign(msg);
-    ed25519_verify_strict(ed_sk.verifying_key().as_bytes(), msg, &ed_sig.to_bytes()).expect("Ed25519 signing output invalid");
+    let ed_sig = rfc8032_sign(&ed_sk, msg);
+    ed25519_verify_strict(ed_sk.verifying_key().as_bytes(), msg, &ed_sig).expect("Ed25519 signing output invalid");
 
     let mut ml_sk_bytes = [0u8; ml_dsa_65::SK_LEN];
     ml_sk_bytes.copy_from_slice(&priv_key.ml_dsa_65);
@@ -398,7 +421,7 @@ pub fn sign_both(msg: &[u8], priv_key: &HybridPrivateKey) -> HybridSignature {
     let ml_sig = ml_sk.try_sign(msg, &[]).expect("ML-DSA-65 sign");
 
     HybridSignature {
-        ed25519: ed_sig.to_bytes().to_vec(),
+        ed25519: ed_sig.to_vec(),
         ml_dsa_65: ml_sig.to_vec(),
     }
 }
@@ -885,4 +908,103 @@ pub fn verify_session_token_e(
 
 pub fn verify_session_token(token: &SessionToken, session_secret: &[u8], now: i64) -> bool {
     verify_session_token_e(token, session_secret, now).is_ok()
+}
+
+#[cfg(all(test, feature = "std"))]
+mod ed25519_signer_output_tests {
+    use super::{ed25519_verify_strict, hybrid_keypair_from_seeds, issue_key_rotation_statement, sign_both, test_hooks};
+    use crate::types::{HybridSignature, KeyRotationStatement};
+    use curve25519_dalek::constants::ED25519_BASEPOINT_POINT;
+    use curve25519_dalek::edwards::EdwardsPoint;
+    use curve25519_dalek::scalar::Scalar;
+    use ed25519_dalek::{Signer as _, SigningKey, Verifier as _};
+    use sha2::{Digest, Sha512};
+
+    /// The output of RFC 8032 signing if its nonce scalar were 0 mod L: R is
+    /// the identity and S = k*a. The cofactorless equation holds.
+    fn identity_nonce_sign(key: &SigningKey, msg: &[u8]) -> [u8; 64] {
+        let h = Sha512::digest(key.to_bytes());
+        let mut clamped: [u8; 32] = h[..32].try_into().unwrap();
+        clamped[0] &= 248;
+        clamped[31] &= 127;
+        clamped[31] |= 64;
+        let a = Scalar::from_bytes_mod_order(clamped);
+        assert_eq!((ED25519_BASEPOINT_POINT * a).compress().to_bytes(), key.verifying_key().to_bytes());
+        let r = EdwardsPoint::default().compress().to_bytes();
+        let mut kh = Sha512::new();
+        kh.update(r);
+        kh.update(key.verifying_key().as_bytes());
+        kh.update(msg);
+        let k = Scalar::from_bytes_mod_order_wide(&kh.finalize().into());
+        let mut out = [0u8; 64];
+        out[..32].copy_from_slice(&r);
+        out[32..].copy_from_slice((k * a).as_bytes());
+        out
+    }
+
+    /// Identity-nonce output for the key with seed 0xa2 only.
+    fn identity_nonce_for_second_key(key: &SigningKey, msg: &[u8]) -> [u8; 64] {
+        if key.to_bytes() == [0xa2; 32] {
+            identity_nonce_sign(key, msg)
+        } else {
+            key.sign(msg).to_bytes()
+        }
+    }
+
+    /// Restores RFC 8032 signing when the test ends, even on panic.
+    struct Restore;
+
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            test_hooks::ED25519_SIGN.with(|hook| hook.set(None));
+        }
+    }
+
+    #[test]
+    fn identity_nonce_output_passes_cofactorless_verify_and_fails_the_check() {
+        let key = SigningKey::from_bytes(&[0xa1; 32]);
+        let msg = b"identity nonce";
+        let sig = identity_nonce_sign(&key, msg);
+        let ed_sig = ed25519_dalek::Signature::from_bytes(&sig);
+        assert!(key.verifying_key().verify(msg, &ed_sig).is_ok(), "construction must satisfy the cofactorless equation");
+        assert!(ed25519_verify_strict(key.verifying_key().as_bytes(), msg, &sig).is_err());
+        assert!(ed25519_verify_strict(key.verifying_key().as_bytes(), msg, &key.sign(msg).to_bytes()).is_ok());
+    }
+
+    #[test]
+    fn v1_signing_fails_closed_on_identity_nonce() {
+        let (_, private) = hybrid_keypair_from_seeds(&[0xa1; 32], &[0xb1; 32]);
+        test_hooks::ED25519_SIGN.with(|hook| hook.set(Some(identity_nonce_sign)));
+        let _restore = Restore;
+        let result = std::panic::catch_unwind(|| sign_both(b"challenge bytes", &private));
+        assert!(result.is_err(), "sign_both emitted a signature with an identity nonce point");
+    }
+
+    #[test]
+    fn v1_key_rotation_leaves_the_statement_unsigned_when_the_new_key_fails() {
+        // The old-key signature must not be written while the new-key
+        // signature is refused: the caller never holds a half-signed statement.
+        let (old_pub, old_priv) = hybrid_keypair_from_seeds(&[0xa1; 32], &[0xb1; 32]);
+        let (new_pub, new_priv) = hybrid_keypair_from_seeds(&[0xa2; 32], &[0xb2; 32]);
+        let empty = HybridSignature { ed25519: vec![], ml_dsa_65: vec![] };
+        let mut stmt = KeyRotationStatement {
+            version: 1,
+            old_id: "old".into(),
+            old_pub_key: old_pub,
+            new_id: "new".into(),
+            new_pub_key: new_pub,
+            rotated_at: 1_800_000_000,
+            reason: "routine".into(),
+            signature_old: empty.clone(),
+            signature_new: empty.clone(),
+        };
+        test_hooks::ED25519_SIGN.with(|hook| hook.set(Some(identity_nonce_for_second_key)));
+        let _restore = Restore;
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            issue_key_rotation_statement(&mut stmt, &old_priv, &new_priv)
+        }));
+        assert!(result.is_err(), "rotation signing emitted a signature with an identity nonce point");
+        assert_eq!(stmt.signature_old, empty);
+        assert_eq!(stmt.signature_new, empty);
+    }
 }

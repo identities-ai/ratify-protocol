@@ -7,7 +7,7 @@
 
 Hybrid signatures: every signature is Ed25519 plus ML-DSA-65 (NIST FIPS 204), and both must verify, so a forger has to break both algorithms.
 
-Byte-identical interoperability with the Go, TypeScript, Python, and Rust reference implementations. Validated against the **79 canonical test vectors** on every CI run.
+Byte-identical interoperability with the Go, TypeScript, Python, and Rust reference implementations. Validated against the **82 canonical test vectors** on every CI run.
 
 ## What is Ratify Protocol?
 
@@ -465,7 +465,7 @@ emitted by proof-bundle verification through this SDK.
 
 ## Conformance
 
-The C SDK is validated against the same 79 canonical cross-language test
+The C SDK is validated against the same 82 canonical cross-language test
 vectors as the Go, TypeScript, Python, and Rust SDKs.
 
 ```bash
@@ -495,7 +495,7 @@ cargo test --test advanced
 # Protocol input bounds (max scopes, constraints, lengths, JSON nesting, bundle bytes; 7 tests)
 cargo test --test bounds
 
-# Conformance tests (79/79 fixtures)
+# Conformance tests (82/82 fixtures)
 cargo test --test conformance
 
 # Cross-architecture via QEMU (requires `cross`)

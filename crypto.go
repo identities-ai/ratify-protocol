@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"github.com/identities-ai/ratify-protocol/internal/stricted25519"
 )
 
 // ============================================================================
@@ -168,7 +169,13 @@ func DeriveID(pub HybridPublicKey) string {
 // the cert and revocation paths) or the raw challenge concatenation (for
 // the challenge path) — nothing else.
 func signBoth(msg []byte, priv HybridPrivateKey) (HybridSignature, error) {
-	edSig := ed25519.Sign(priv.Ed25519, msg)
+	if len(priv.Ed25519) != ed25519.PrivateKeySize {
+		return HybridSignature{}, fmt.Errorf("Ed25519 private key invalid")
+	}
+	edSig := rfc8032Sign(priv.Ed25519, msg)
+	if !stricted25519.Verify(priv.Ed25519[ed25519.SeedSize:], msg, edSig) {
+		return HybridSignature{}, fmt.Errorf("Ed25519 signing output invalid")
+	}
 
 	mlSig := make([]byte, mldsa65.SignatureSize)
 	// SignTo(sk, msg, ctx, randomized, sig): randomized=false for deterministic
@@ -178,6 +185,11 @@ func signBoth(msg []byte, priv HybridPrivateKey) (HybridSignature, error) {
 	}
 	return HybridSignature{Ed25519: edSig, MLDSA65: mlSig}, nil
 }
+
+// rfc8032Sign is RFC 8032 Ed25519 signing. It is a variable only so that
+// in-package tests can substitute the one output the acceptance algorithm
+// rejects, an identity nonce point, which no key can be chosen to produce.
+var rfc8032Sign = ed25519.Sign
 
 // verifyBoth checks a HybridSignature against a HybridPublicKey. Returns nil
 // iff both component signatures verify against their respective public
@@ -197,7 +209,7 @@ func verifyBoth(msg []byte, sig HybridSignature, pub HybridPublicKey) error {
 		return fmt.Errorf("ML-DSA-65 signature wrong length: %d", len(sig.MLDSA65))
 	}
 
-	if !ed25519.Verify(pub.Ed25519, msg, sig.Ed25519) {
+	if !stricted25519.Verify(pub.Ed25519, msg, sig.Ed25519) {
 		return fmt.Errorf("Ed25519 signature invalid")
 	}
 

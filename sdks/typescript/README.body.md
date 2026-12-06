@@ -4,6 +4,10 @@
 npm install @identities-ai/ratify-protocol@{{VERSION}}
 ```
 
+The SDK needs Node.js 20.19.0 or newer, the minimum its noble cryptography
+dependencies support, and CI tests that exact version. For production, use a
+current Node.js LTS release.
+
 ## Three verbs, three examples
 
 ### 1. DELEGATE — a human authorizes an agent
@@ -147,7 +151,7 @@ Signed payloads follow Ratify's canonical JSON rules (see [SPEC.md §6](https://
 import { canonicalJSON, delegationSignBytes, challengeSignBytes } from "@identities-ai/ratify-protocol";
 ```
 
-These produce byte-identical output to the Go reference implementation. The `test/conformance.test.ts` suite runs the 79 published test vectors through the TS code and asserts byte-for-byte equivalence.
+These produce byte-identical output to the Go reference implementation. The `test/conformance.test.ts` suite runs the 82 published test vectors through the TS code and asserts byte-for-byte equivalence.
 
 ## Wire transport
 

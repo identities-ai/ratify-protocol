@@ -7,7 +7,7 @@
 
 Hybrid signatures: every signature is Ed25519 plus ML-DSA-65 (NIST FIPS 204), and both must verify, so a forger has to break both algorithms.
 
-Byte-identical interoperability with the Go, TypeScript, Python, and C/C++ reference implementations. Validated against the **79 canonical test vectors** on every CI run.
+Byte-identical interoperability with the Go, TypeScript, Python, and C/C++ reference implementations. Validated against the **82 canonical test vectors** on every CI run.
 
 ## What is Ratify Protocol?
 
@@ -165,7 +165,7 @@ Custom scopes pass through `expand_scopes` unchanged and are non-sensitive by de
 cargo test
 ```
 
-The suite loads every fixture from the [canonical test vectors](https://github.com/identities-ai/ratify-protocol/tree/main/testvectors/v1) and runs it through the Rust implementation. All 79 must pass; any failure means this SDK has drifted from the Go reference.
+The suite loads every fixture from the [canonical test vectors](https://github.com/identities-ai/ratify-protocol/tree/main/testvectors/v1) and runs it through the Rust implementation. All 82 must pass; any failure means this SDK has drifted from the Go reference.
 
 ## API added on main (ships in alpha.16, release unpublished)
 

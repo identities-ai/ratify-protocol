@@ -23,6 +23,7 @@
 #![allow(clippy::missing_safety_doc)]
 #![allow(deprecated)]
 
+use crate::catch_signing;
 use std::ffi::CStr;
 use std::os::raw::{c_char, c_int, c_uchar};
 use std::slice;
@@ -367,7 +368,8 @@ pub unsafe extern "C" fn ratify_receipt_issue(
     };
 
     let v = &*verifier;
-    match issue_verification_receipt(
+    *out = std::ptr::null_mut();
+    let Some(result) = catch_signing(err_out, || issue_verification_receipt(
         &(*bundle).0,
         &(*result).0,
         &v.0.id,
@@ -375,7 +377,8 @@ pub unsafe extern "C" fn ratify_receipt_issue(
         &v.1,
         prev,
         verified_at_unix,
-    ) {
+    )) else { return RatifyStatus::RatifyErrCrypto; };
+    match result {
         Ok(r) => { *out = Box::into_raw(Box::new(RatifyReceipt(r))); RatifyStatus::RatifyOk }
         Err(e) => map_sdk_err(err_out, e),
     }
@@ -528,7 +531,8 @@ pub unsafe extern "C" fn ratify_revocation_list_issue(
         revoked_certs,
         signature: HybridSignature { ed25519: vec![0u8; 64], ml_dsa_65: vec![0u8; 3309] },
     };
-    issue_revocation_list(&mut list, &issuer_ref.1);
+    *out = std::ptr::null_mut();
+    if catch_signing(err_out, || issue_revocation_list(&mut list, &issuer_ref.1)).is_none() { return RatifyStatus::RatifyErrCrypto; }
     *out = Box::into_raw(Box::new(RatifyRevocationList(list)));
     RatifyStatus::RatifyOk
 }
@@ -621,7 +625,8 @@ pub unsafe extern "C" fn ratify_revocation_push_issue(
         pushed_at: pushed_at_unix,
         signature: HybridSignature { ed25519: vec![0u8; 64], ml_dsa_65: vec![0u8; 3309] },
     };
-    issue_revocation_push(&mut push, &issuer_ref.1);
+    *out = std::ptr::null_mut();
+    if catch_signing(err_out, || issue_revocation_push(&mut push, &issuer_ref.1)).is_none() { return RatifyStatus::RatifyErrCrypto; }
     *out = Box::into_raw(Box::new(RatifyRevocationPush(push)));
     RatifyStatus::RatifyOk
 }
@@ -706,7 +711,8 @@ pub unsafe extern "C" fn ratify_witness_entry_issue(
         witness_id: witness_ref.0.id.clone(),
         signature: HybridSignature { ed25519: vec![0u8; 64], ml_dsa_65: vec![0u8; 3309] },
     };
-    issue_witness_entry(&mut entry, &witness_ref.1);
+    *out = std::ptr::null_mut();
+    if catch_signing(err_out, || issue_witness_entry(&mut entry, &witness_ref.1)).is_none() { return RatifyStatus::RatifyErrCrypto; }
     *out = Box::into_raw(Box::new(RatifyWitnessEntry(entry)));
     RatifyStatus::RatifyOk
 }
@@ -791,8 +797,8 @@ pub unsafe extern "C" fn ratify_key_rotation_issue(
         signature_old: HybridSignature { ed25519: vec![0u8; 64], ml_dsa_65: vec![0u8; 3309] },
         signature_new: HybridSignature { ed25519: vec![0u8; 64], ml_dsa_65: vec![0u8; 3309] },
     };
-    // issue_key_rotation_statement is infallible in the Rust SDK
-    issue_key_rotation_statement(&mut stmt, &old_ref.1, &new_ref.1);
+    *out = std::ptr::null_mut();
+    if catch_signing(err_out, || issue_key_rotation_statement(&mut stmt, &old_ref.1, &new_ref.1)).is_none() { return RatifyStatus::RatifyErrCrypto; }
     *out = Box::into_raw(Box::new(RatifyKeyRotation(stmt)));
     RatifyStatus::RatifyOk
 }
@@ -1102,8 +1108,7 @@ pub unsafe extern "C" fn ratify_transaction_receipt_sign_party(
     let pid_str     = match cstr_to_string(party_id,    "party_id",    err_out) { Some(s) => s, None => return std::ptr::null_mut() };
     let receipt: TransactionReceipt = match serde_json::from_str(&receipt_str) { Ok(r) => r, Err(e) => { set_err(err_out, &format!("receipt_json: {e}")); return std::ptr::null_mut(); } };
     let agent_ref = &*agent;
-    // sign_transaction_receipt_party is infallible in the Rust SDK
-    let sig = sign_transaction_receipt_party(&receipt, &pid_str, &agent_ref.1);
+    let Some(sig) = catch_signing(err_out, || sign_transaction_receipt_party(&receipt, &pid_str, &agent_ref.1)) else { return std::ptr::null_mut(); };
     match serde_json::to_string(&sig) {
         Ok(s) => new_cstring(&s),
         Err(e) => { set_err(err_out, &e.to_string()); std::ptr::null_mut() }
@@ -2288,13 +2293,13 @@ pub unsafe extern "C" fn ratify_agent_sign_challenge(
     // 32-byte stream_id in the core, and an assertion reached through the FFI
     // would abort the caller's process rather than return an error, so an
     // absent binding must never be forwarded as an empty slice.
-    let sig = if !sid.is_empty() {
+    let Some(sig) = catch_signing(err_out, || if !sid.is_empty() {
         sign_challenge_with_stream(ch, challenge_at_unix, sc, sid, stream_seq, &(*agent).1)
     } else if !sc.is_empty() {
         sign_challenge_with_session_context(ch, challenge_at_unix, sc, &(*agent).1)
     } else {
         sign_challenge(ch, challenge_at_unix, &(*agent).1)
-    };
+    }) else { return std::ptr::null_mut(); };
     match serde_json::to_string(&sig) {
         Ok(j) => new_cstring(&j),
         Err(e) => { set_err(err_out, &e.to_string()); std::ptr::null_mut() }

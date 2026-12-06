@@ -40,6 +40,7 @@ from ratify_protocol import (
     session_token_sign_bytes,
     transaction_receipt_sign_bytes,
     verify_bundle,
+    verify_challenge_signature,
     verify_key_rotation_statement_e,
     verify_revocation_list,
     verify_revocation_push,
@@ -135,6 +136,8 @@ def test_fixture(fixture_path: Path):
         _run_revocation_push_fixture(fx)
     elif kind == "witness_entry":
         _run_witness_entry_fixture(fx)
+    elif kind == "ed25519_acceptance":
+        _run_ed25519_acceptance_fixture(fx)
     else:
         pytest.fail(f"unknown fixture kind: {kind}")
 
@@ -382,6 +385,20 @@ def _run_revocation_push_fixture(fx: dict) -> None:
     entity = fx["entities"][0]
     issuer_pub = _decode_hybrid_pub(entity["public_key"])
     assert verify_revocation_push(push, issuer_pub), "revocation_push signature failed to verify"
+
+
+def _run_ed25519_acceptance_fixture(fx: dict) -> None:
+    """Challenge signature verification (SPEC §8.2, §8.2.1) succeeds exactly
+    for the cases marked valid."""
+    cases = fx["ed25519_acceptance"]["cases"]
+    assert cases, "ed25519_acceptance has no cases"
+    for c in cases:
+        challenge = base64_standard_decode(c["challenge"])
+        assert challenge_sign_bytes(challenge, c["challenge_at"]) == base64_standard_decode(c["message"]), c["name"]
+        got = verify_challenge_signature(
+            challenge, c["challenge_at"], _decode_hybrid_sig(c["signature"]), _decode_hybrid_pub(c["public_key"])
+        )
+        assert got == c["valid"], f'{c["name"]}: verified={got}, want {c["valid"]}'
 
 
 def _run_witness_entry_fixture(fx: dict) -> None:

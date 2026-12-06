@@ -112,6 +112,32 @@ jobs:
       - name: full test suite (101 tests — conformance + cross-SDK + levers + providers)
         run: npm test
 
+  # package.json declares Node.js 20.19.0 as the minimum, the version the
+  # noble dependencies require. Test that exact version, not only current LTS.
+  typescript-node-minimum:
+    name: TypeScript SDK on Node.js 20.19.0
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdks/typescript
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20.19.0'
+          cache: 'npm'
+          cache-dependency-path: sdks/typescript/package-lock.json
+
+      - name: install
+        run: npm ci --no-audit --no-fund
+
+      - name: typecheck
+        run: npx tsc --noEmit
+
+      - name: full test suite
+        run: npm test
+
   python:
     name: Python SDK
     runs-on: ubuntu-latest
@@ -138,7 +164,7 @@ jobs:
 
       # The pure-Python package must pass without the optional native extra:
       # that is the configuration most users install.
-      - name: full test suite (79 fixtures)
+      - name: full test suite (82 fixtures)
         run: pytest -v
 
       # Then build the optional native extra from source and re-run with it
@@ -290,7 +316,7 @@ jobs:
       - name: clippy (warnings are errors)
         run: cargo clippy --all-targets -- -D warnings
 
-      - name: full test suite (79 fixtures)
+      - name: full test suite (82 fixtures)
         run: cargo test
 
   c-sdk:
@@ -316,7 +342,7 @@ jobs:
       - name: clippy (warnings are errors)
         run: cargo clippy --all-targets -- -D warnings
 
-      - name: conformance tests (79 fixtures)
+      - name: conformance tests (82 fixtures)
         run: cargo test --test conformance -- --nocapture
 
       - name: unit tests
@@ -327,6 +353,9 @@ jobs:
 
       - name: input-bound boundary tests
         run: cargo test --test bounds
+
+      - name: library unit tests (every signing export fails closed)
+        run: cargo test --lib
 
   dco:
     name: DCO sign-off

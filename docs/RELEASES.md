@@ -201,6 +201,8 @@ make release-tag VERSION=v1.0.0-alpha.12
 
 Any failure in either phase aborts. `release-tag` refuses to run if main's versions don't match the target (i.e. the release PR hasn't merged).
 
+**Protocol v1 maintenance releases** (v1.0.0-alpha.22 and later) are cut from the `release/v1` branch, because `main` carries Protocol v2. On `release/v1`, `scripts/release.sh` runs both phases from a clean, up-to-date `release/v1` instead of `main`, opens the release PR against `release/v1`, and refuses any version that is not a v1 version. The tag push triggers the release workflow as it is on the tagged `release/v1` commit.
+
 **Registry publishing is handled by CI**, not by a local invocation. See [§5 — CI-driven publishing](#5-cidriven-publishing-tagtriggered) below. The local two-phase flow owns version bumping, fixture regeneration, the cross-SDK gate, and tagging — but pushing the tag to GitHub is what causes the registries to receive the package, not a local `cargo publish` / `twine upload` / `npm publish`. This eliminates the "I forgot which `PUBLISH=1` step I ran from which laptop" failure mode entirely.
 
 `make release-publish VERSION=… RELEASE_CI_FAILED=1` remains as an escape hatch for emergency manual publishes (e.g. CI is broken and a security fix needs to ship). It is deliberately a separate step from `release-tag`: the tag push triggers the CI publish, so publishing locally in the same breath would race it. The script refuses to run without `RELEASE_CI_FAILED=1` — an explicit operator assertion that the tag-triggered run has already failed.

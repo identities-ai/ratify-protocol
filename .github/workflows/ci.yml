@@ -44,6 +44,25 @@ jobs:
       - name: v2 examples (output matches examples/v2/expected)
         run: examples/v2/go/test.sh
 
+  # go.mod declares Go 1.26 as the minimum. Test the newest 1.26 release,
+  # not only the release toolchain.
+  go-minimum:
+    name: Go tests on Go 1.26
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26.x'
+          cache: true
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test -count=1 -timeout 40m ./...
+
   testvector-determinism:
     name: Test vectors regenerate byte-identical
     runs-on: ubuntu-24.04

@@ -49,6 +49,10 @@ jobs:
   go-minimum:
     name: Go tests on Go 1.26
     runs-on: ubuntu-24.04
+    env:
+      # Never switch to a newer toolchain: this job must fail if the module
+      # stops building on Go 1.26.
+      GOTOOLCHAIN: local
     steps:
       - uses: actions/checkout@v7
 

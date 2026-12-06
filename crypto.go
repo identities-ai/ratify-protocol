@@ -172,7 +172,7 @@ func signBoth(msg []byte, priv HybridPrivateKey) (HybridSignature, error) {
 	if len(priv.Ed25519) != ed25519.PrivateKeySize {
 		return HybridSignature{}, fmt.Errorf("Ed25519 private key invalid")
 	}
-	edSig := ed25519.Sign(priv.Ed25519, msg)
+	edSig := rfc8032Sign(priv.Ed25519, msg)
 	if !stricted25519.Verify(priv.Ed25519[ed25519.SeedSize:], msg, edSig) {
 		return HybridSignature{}, fmt.Errorf("Ed25519 signing output invalid")
 	}
@@ -185,6 +185,11 @@ func signBoth(msg []byte, priv HybridPrivateKey) (HybridSignature, error) {
 	}
 	return HybridSignature{Ed25519: edSig, MLDSA65: mlSig}, nil
 }
+
+// rfc8032Sign is RFC 8032 Ed25519 signing. It is a variable only so that
+// in-package tests can substitute the one output the acceptance algorithm
+// rejects, an identity nonce point, which no key can be chosen to produce.
+var rfc8032Sign = ed25519.Sign
 
 // verifyBoth checks a HybridSignature against a HybridPublicKey. Returns nil
 // iff both component signatures verify against their respective public

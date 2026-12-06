@@ -30,6 +30,12 @@ default = ["std"]
 std = []
 custom-entropy = ["getrandom/custom"]
 
+# Test-only: compiles a one-shot signing-failure injection point into
+# catch_signing so tests/signing_failure.rs can drive the failure path of the
+# real signing exports. Enabled for this crate's own tests through the self
+# dev-dependency below; never enable it in a shipped build.
+signing-failure-test-hook = []
+
 [dependencies]
 ratify-protocol = { path = "../rust", version = "1.0.0-alpha.21" }
 serde_json = "1"
@@ -54,8 +60,16 @@ path = "tests/advanced.rs"
 name = "bounds"
 path = "tests/bounds.rs"
 
+[[test]]
+name = "signing_failure"
+path = "tests/signing_failure.rs"
+
 [dev-dependencies]
 serde = { version = "1", features = ["derive"] }
+# Self dev-dependency: turns on the test-only signing-failure hook for
+# integration tests. Under resolver 2 it does not leak into normal or
+# release builds.
+ratify-c = { path = ".", features = ["signing-failure-test-hook"] }
 serde_json = "1"
 
 # ---------------------------------------------------------------------------

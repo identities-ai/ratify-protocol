@@ -157,6 +157,12 @@ jobs:
       - name: C/C++ advanced API tests
         working-directory: sdks/c
         run: cargo test --test advanced
+      - name: C/C++ library unit tests
+        working-directory: sdks/c
+        run: cargo test --lib
+      - name: C/C++ signing failure at every signing export
+        working-directory: sdks/c
+        run: cargo test --test signing_failure
 
       # Tag ↔ SDK version coherence: the pushed tag must match every SDK's
       # declared version. The release-sync script already proves cross-SDK

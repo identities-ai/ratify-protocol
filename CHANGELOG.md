@@ -38,8 +38,10 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   `sign_both` panics in that case, because it has no error result; the C ABI
   returns an error instead. For that, the C SDK's release profile now uses
   `panic = "unwind"` instead of `"abort"`; a panic that is not caught still
-  aborts at the C ABI boundary. Key rotation statements are signed with both
-  keys before either signature is written.
+  aborts at the C ABI boundary. CI and the release workflow test that every
+  signing export of the C ABI returns that error with no output. Key
+  rotation statements are signed with both keys before either signature is
+  written.
 - Added shared Ed25519 acceptance vectors: `testvectors/v1/ed25519_acceptance.json`
   (new fixture kind `ed25519_acceptance`, 27 cases) and two `verify`
   fixtures, `reject_ed25519_identity_r_cert.json` and

@@ -344,6 +344,7 @@ Critical security fixes (e.g., a verifier algorithm bug that accepts forgeries) 
 A release cycle is considered stable when:
 
 - All five SDKs (Go, TS, Python, Rust, C/C++) pass all 82 fixtures (by kind: 64 verify + 2 scope + 5 session-token + 5 transaction-receipt + 2 key-rotation + 1 revocation-list + 1 revocation-push + 1 witness-entry + 1 ed25519-acceptance).
+- Every binding passes `ed25519_acceptance.json`, `reject_ed25519_identity_r_cert.json` and `reject_ed25519_identity_agent_key.json` with no skipped case, and every v1 signer passes its signer-output test (SPEC §14, Ed25519 acceptance gate).
 - Determinism check passes (regen = zero diff).
 - The generator itself hasn't changed since the last release, OR its change is reviewed and new fixtures have been committed.
 - CI is green on `release/v1`.

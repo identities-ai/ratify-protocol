@@ -241,6 +241,11 @@ export function loadTZDBZoneV2(name: string): V2TimeZone {
 /** Lowercase hex SHA-256 of the embedded archive. */
 export const TZDB_ZIP_SHA256_V2 = TZDATA_2025C_ZIP_SHA256;
 
+/** The exact names loadTZDBZoneV2 accepts, sorted. Not part of the public API. */
+export function tzdbZoneNamesV2(): string[] {
+  return [...loadArchive().keys()].filter((n) => n !== "" && n !== "Local").sort();
+}
+
 // ---------------------------------------------------------------------------
 // POSIX TZ footer rules (Go time/zoneinfo.go tzset and helpers).
 

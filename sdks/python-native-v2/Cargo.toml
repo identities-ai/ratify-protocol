@@ -19,5 +19,5 @@ ratify-protocol = { path = "../rust" }
 # Pinned to the versions the Rust core resolves, so the extension signs with the
 # same constant-time ML-DSA-65 and Ed25519 implementations.
 ed25519-dalek = { version = "=3.0.0", features = ["zeroize"] }
-fips204 = "=0.4.6"
+fips204 = "=0.5.0"
 zeroize = "1"

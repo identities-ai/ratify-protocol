@@ -14,28 +14,27 @@ categories = ["cryptography", "authentication"]
 
 [features]
 default = ["std"]
-std = ["serde_json", "sha3"]
+std = ["serde_json", "shake"]
 test-hooks = []
 
 [dependencies]
 ed25519-dalek = "3.0"
 curve25519-dalek = "5.1"
-fips204 = "0.4.6"
+fips204 = "0.5.0"
 rand_core = { version = "0.6" }
-sha2 = "0.10"
-hmac = "0.12"
+sha2 = "0.11"
+hmac = "0.13"
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", optional = true }
+serde_json = { version = "1", optional = true, features = ["float_roundtrip"] }
 base64 = "0.22"
 hex = "0.4"
-chrono = { version = "0.4", default-features = false, features = ["alloc"] }
-chrono-tz = "0.9"
-sha3 = { version = "0.10", optional = true }
+jiff = { version = "1.1", default-features = false, features = ["alloc"] }
+shake = { version = "0.1", optional = true }
 zeroize = { version = "1.8", default-features = false, features = ["alloc"] }
 
 [dev-dependencies]
-serde_json = "1"
-sha3 = "0.10"
+serde_json = { version = "1", features = ["float_roundtrip"] }
+shake = "0.1"
 proptest = "1"
 
 [lib]

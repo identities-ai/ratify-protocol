@@ -1,7 +1,7 @@
 //! C API conformance tests — validates the C FFI layer against the same
 //! canonical test vectors used by Go, TypeScript, Python, and Rust
 //! (79 as of alpha.16: adds resource_path, extension params, depth-8; 82
-//! with the Ed25519 acceptance fixtures).
+//! with the Ed25519 acceptance fixtures; 119 with the time_window fixtures; 151 with the numeric context fixtures).
 //!
 //! Every fixture is loaded and exercised through the C API:
 //!
@@ -15,7 +15,7 @@
 //! - "witness_entry"       — witness entry sign bytes + sig hex + verify (1 fixture)
 //! - "ed25519_acceptance"  - challenge signature verify per case (1 fixture)
 //!
-//! 82/82 fixtures pass. cross_sdk_vectors.json is a separate byte-equivalence
+//! 151/151 fixtures pass. cross_sdk_vectors.json is a separate byte-equivalence
 //! corpus with a different schema; it is skipped here and exercised by the Go,
 //! TypeScript, Python, and Rust suites (the C FFI does not expose the
 //! bundle-hash-from-JSON entry point those cross-SDK checks need).
@@ -30,7 +30,7 @@ use ratify_c::{
     ratify_string_free, ratify_transaction_receipt_sign_bytes_hex,
     ratify_transaction_receipt_verify_full, ratify_verify_bundle_opts_v2,
     ratify_verify_challenge_signature, ratify_verify_result_free,
-    ratify_verify_result_identity_status, ratify_verify_result_is_valid,
+    ratify_verify_result_error_reason, ratify_verify_result_identity_status, ratify_verify_result_is_valid,
     ratify_verify_streamed_turn, ratify_witness_entry_sig_ed25519_hex,
     ratify_witness_entry_sig_ml_dsa_65_hex, ratify_witness_entry_sign_bytes_hex,
     ratify_witness_entry_verify, RatifyResourceContext, RatifyStatus, RatifyStreamContext,
@@ -48,10 +48,15 @@ use std::path::PathBuf;
 
 #[derive(Debug, Deserialize, Default)]
 struct FixtureVerifierContext {
+    #[serde(default, deserialize_with = "fixture_number")]
     current_lat: Option<f64>,
+    #[serde(default, deserialize_with = "fixture_number")]
     current_lon: Option<f64>,
+    #[serde(default, deserialize_with = "fixture_number")]
     current_alt_m: Option<f64>,
+    #[serde(default, deserialize_with = "fixture_number")]
     current_speed_mps: Option<f64>,
+    #[serde(default, deserialize_with = "fixture_number")]
     requested_amount: Option<f64>,
     #[serde(default)]
     requested_currency: String,
@@ -62,6 +67,27 @@ struct FixtureVerifierContext {
     requested_resource_id: String,
     #[serde(default)]
     requested_path: String,
+}
+
+/// JSON has no NaN or infinity; the generator writes non-finite context
+/// numbers as the strings "NaN", "Infinity" and "-Infinity".
+fn fixture_number<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum FixtureNumber {
+        Num(f64),
+        Str(String),
+    }
+    match Option::<FixtureNumber>::deserialize(d)? {
+        None => Ok(None),
+        Some(FixtureNumber::Num(v)) => Ok(Some(v)),
+        Some(FixtureNumber::Str(s)) => match s.as_str() {
+            "NaN" => Ok(Some(f64::NAN)),
+            "Infinity" => Ok(Some(f64::INFINITY)),
+            "-Infinity" => Ok(Some(f64::NEG_INFINITY)),
+            other => Err(serde::de::Error::custom(format!("bad fixture number {other:?}"))),
+        },
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -143,6 +169,8 @@ struct Expected {
 struct VerifyResult {
     valid: bool,
     identity_status: String,
+    #[serde(default)]
+    error_reason: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -393,6 +421,26 @@ unsafe fn check_verify_sign_bytes(
                 let c_cert = CString::new(cert_json).expect("cert json");
                 let mut err: *mut c_char = std::ptr::null_mut();
                 let got = ratify_delegation_sign_bytes_hex(c_cert.as_ptr(), &mut err);
+                // An empty expected entry means the cert has no canonical
+                // bytes: building them must fail.
+                if want[i].is_empty() {
+                    if got.is_null() {
+                        let msg = take_err(&mut err);
+                        if !msg.contains("outside the safe-integer range") {
+                            failures.push(format!(
+                                "{}: cert {i}: delegation_sign_bytes_hex failed for another reason: {msg}",
+                                fixture.name
+                            ));
+                        }
+                    } else {
+                        ratify_string_free(got);
+                        failures.push(format!(
+                            "{}: cert {i}: delegation_sign_bytes_hex succeeded; the fixture expects it to fail",
+                            fixture.name
+                        ));
+                    }
+                    continue;
+                }
                 if got.is_null() {
                     failures.push(format!(
                         "{}: cert {i}: delegation_sign_bytes_hex returned null: {}",
@@ -671,17 +719,29 @@ unsafe fn run_verify_fixture(fixture: &Fixture, failures: &mut Vec<String>) -> b
         ratify_string_free(status_ptr);
         s
     };
+    let reason_ptr = ratify_verify_result_error_reason(result);
+    let got_reason = if reason_ptr.is_null() {
+        String::new()
+    } else {
+        let s = CStr::from_ptr(reason_ptr).to_string_lossy().into_owned();
+        ratify_string_free(reason_ptr);
+        s
+    };
     ratify_verify_result_free(result);
     if !err.is_null() {
         ratify_error_free(err);
     }
 
-    if got_valid == expected.valid && got_status == expected.identity_status {
+    if got_valid == expected.valid
+        && got_status == expected.identity_status
+        && got_reason == expected.error_reason
+    {
         true
     } else {
         failures.push(format!(
-            "[{}]\n  expected: valid={} status={}\n  got:      valid={} status={}",
-            fixture.name, expected.valid, expected.identity_status, got_valid, got_status
+            "[{}]\n  expected: valid={} status={} reason={:?}\n  got:      valid={} status={} reason={:?}",
+            fixture.name, expected.valid, expected.identity_status, expected.error_reason,
+            got_valid, got_status, got_reason
         ));
         false
     }
@@ -884,9 +944,9 @@ unsafe fn run_key_rotation_fixture(fixture: &Fixture, failures: &mut Vec<String>
 
     let got_ok = matches!(vs, RatifyStatus::RatifyOk);
     let want_ok = fixture.expected.key_rotation_verify_ok.unwrap_or(false);
-    if got_ok != want_ok {
+    if got_ok != want_ok || ve_str != fixture.expected.key_rotation_error_reason {
         failures.push(format!(
-            "[{}] key_rotation verify: got ok={got_ok} (err={ve_str}), want ok={want_ok} ({})",
+            "[{}] key_rotation verify: got ok={got_ok} (err={ve_str:?}), want ok={want_ok} ({:?})",
             fixture.name, fixture.expected.key_rotation_error_reason
         ));
         return false;

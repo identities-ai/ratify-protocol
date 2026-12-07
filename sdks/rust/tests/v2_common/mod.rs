@@ -10,10 +10,7 @@ use ratify_protocol::v2::*;
 use ratify_protocol::{hybrid_keypair_from_seeds, HybridPrivateKey, HybridPublicKey, HybridSignature};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
-use sha3::{
-    digest::{ExtendableOutput, Update, XofReader},
-    Shake256,
-};
+use shake::{ExtendableOutput, Shake256, Update, XofReader};
 
 pub fn corpus_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testvectors/v2")

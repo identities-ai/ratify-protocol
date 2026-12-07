@@ -4,6 +4,7 @@
 // scope semantics, and verifier behavior.
 
 import { test } from "node:test";
+import { toWireText } from "./helpers/wire_text.js";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -130,12 +131,24 @@ interface FixtureSessionToken {
   verify_now: number;
 }
 
+// JSON has no NaN or infinity; the generator writes non-finite context
+// numbers as the strings "NaN", "Infinity" and "-Infinity".
+type FixtureNumber = number | "NaN" | "Infinity" | "-Infinity";
+
+function fixtureNumber(v: FixtureNumber | undefined): number | undefined {
+  if (v === undefined || typeof v === "number") return v;
+  if (v === "NaN") return Number.NaN;
+  if (v === "Infinity") return Number.POSITIVE_INFINITY;
+  if (v === "-Infinity") return Number.NEGATIVE_INFINITY;
+  throw new Error(`bad fixture number ${JSON.stringify(v)}`);
+}
+
 interface FixtureVerifierContext {
-  current_lat?: number;
-  current_lon?: number;
-  current_alt_m?: number;
-  current_speed_mps?: number;
-  requested_amount?: number;
+  current_lat?: FixtureNumber;
+  current_lon?: FixtureNumber;
+  current_alt_m?: FixtureNumber;
+  current_speed_mps?: FixtureNumber;
+  requested_amount?: FixtureNumber;
   requested_currency?: string;
   invocations_in_window_count?: number;
   requested_resource_id?: string;
@@ -194,11 +207,11 @@ function decodeHybridSignature(raw: JsonHybridSignature): HybridSignature {
 // fail-closed decoder is itself under conformance test here: every fixture
 // (including every reject_* case) must decode so it can reach the verifier.
 function decodeCert(raw: Record<string, unknown>): DelegationCert {
-  return decodeDelegationCert(JSON.stringify(raw));
+  return decodeDelegationCert(toWireText(raw));
 }
 
 function decodeBundle(raw: Record<string, unknown>): ProofBundle {
-  return decodeProofBundle(JSON.stringify(raw));
+  return decodeProofBundle(toWireText(raw));
 }
 
 function decodeRevocationList(raw: Record<string, unknown>): RevocationList {
@@ -241,7 +254,7 @@ function decodeKeyRotation(raw: Record<string, unknown>): KeyRotationStatement {
 const fixtureFiles = readdirSync(FIXTURE_DIR)
   .filter((f) => f.endsWith(".json"))
   // cross_sdk_vectors.json has a different schema and is loaded by
-  // cross_sdk.test.ts. Skipping here keeps the conformance loop on the 82
+  // cross_sdk.test.ts. Skipping here keeps the conformance loop on the 119
   // wire-format fixtures.
   .filter((f) => f !== "cross_sdk_vectors.json")
   .sort();
@@ -325,8 +338,14 @@ async function runVerifyFixture(fx: FixtureFile): Promise<void> {
 
   // Cross-check canonical signing bytes for every cert.
   for (let i = 0; i < chain.length; i++) {
-    const gotHex = hexEncode(delegationSignBytes(chain[i]!));
     const wantHex = fx.expected.delegation_sign_bytes_hex[i]!;
+    // An empty expected entry means the cert has no canonical bytes:
+    // building them must fail.
+    if (wantHex === "") {
+      assert.throws(() => delegationSignBytes(chain[i]!), /outside the safe-integer range/, `cert ${i}: sign bytes must fail`);
+      continue;
+    }
+    const gotHex = hexEncode(delegationSignBytes(chain[i]!));
     assert.equal(
       gotHex,
       wantHex,
@@ -384,11 +403,11 @@ async function runVerifyFixture(fx: FixtureFile): Promise<void> {
   const vc = fx.verifier_context;
   const context = vc
     ? {
-        current_lat: vc.current_lat,
-        current_lon: vc.current_lon,
-        current_alt_m: vc.current_alt_m,
-        current_speed_mps: vc.current_speed_mps,
-        requested_amount: vc.requested_amount,
+        current_lat: fixtureNumber(vc.current_lat),
+        current_lon: fixtureNumber(vc.current_lon),
+        current_alt_m: fixtureNumber(vc.current_alt_m),
+        current_speed_mps: fixtureNumber(vc.current_speed_mps),
+        requested_amount: fixtureNumber(vc.requested_amount),
         requested_currency: vc.requested_currency,
         invocations_in_window:
           typeof vc.invocations_in_window_count === "number"

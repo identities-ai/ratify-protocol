@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"math"
 	"time"
+
+	"github.com/identities-ai/ratify-protocol/v2/internal/tzdbv2"
 )
 
 // ConstraintEvaluator is a pluggable evaluator for extension constraint
@@ -102,8 +104,14 @@ func evaluateConstraint(c Constraint, certID string, ctx VerifierContext, now ti
 		if !ctx.HasLocation {
 			return errConstraintUnverifiable("no current location in context")
 		}
+		if !allFinite(c.Lat, c.Lon, c.RadiusM) {
+			return errNonFiniteParams(c.Type)
+		}
+		if !validLocation(ctx.CurrentLat, ctx.CurrentLon) {
+			return errInvalidLocation
+		}
 		d := haversineMeters(ctx.CurrentLat, ctx.CurrentLon, c.Lat, c.Lon)
-		if d > c.RadiusM {
+		if !(d <= c.RadiusM) {
 			return fmt.Errorf("outside allowed radius: %.1fm > %.1fm", d, c.RadiusM)
 		}
 		return nil
@@ -114,6 +122,14 @@ func evaluateConstraint(c Constraint, certID string, ctx VerifierContext, now ti
 		}
 		if len(c.Points) < 3 {
 			return fmt.Errorf("polygon has fewer than 3 points")
+		}
+		for _, p := range c.Points {
+			if !allFinite(p[0], p[1]) {
+				return errNonFiniteParams(c.Type)
+			}
+		}
+		if !validLocation(ctx.CurrentLat, ctx.CurrentLon) {
+			return errInvalidLocation
 		}
 		// v1 polygon is defined over equirectangular projection — correct
 		// for small regions, incorrect for anti-meridian-crossing shapes.
@@ -131,7 +147,15 @@ func evaluateConstraint(c Constraint, certID string, ctx VerifierContext, now ti
 		if !ctx.HasLocation {
 			return errConstraintUnverifiable("no current location in context")
 		}
-		if ctx.CurrentLat < c.MinLat || ctx.CurrentLat > c.MaxLat {
+		if !allFinite(c.MinLat, c.MaxLat, c.MinLon, c.MaxLon, c.MinAltM, c.MaxAltM) {
+			return errNonFiniteParams(c.Type)
+		}
+		if !validLocation(ctx.CurrentLat, ctx.CurrentLon) {
+			return errInvalidLocation
+		}
+		// Comparisons are written as "must be inside" so that any value
+		// that slipped past validation (NaN compares false) is denied.
+		if !(ctx.CurrentLat >= c.MinLat && ctx.CurrentLat <= c.MaxLat) {
 			return fmt.Errorf("latitude %.6f outside [%.6f, %.6f]", ctx.CurrentLat, c.MinLat, c.MaxLat)
 		}
 		// Anti-meridian-aware longitude check (SPEC §5.7.2).
@@ -140,19 +164,22 @@ func evaluateConstraint(c Constraint, certID string, ctx VerifierContext, now ti
 		//     MinLon=170, MaxLon=-170 = "from 170°E through 180 to -170°W")
 		//     — inside iff lon >= MinLon OR lon <= MaxLon.
 		if c.MinLon <= c.MaxLon {
-			if ctx.CurrentLon < c.MinLon || ctx.CurrentLon > c.MaxLon {
+			if !(ctx.CurrentLon >= c.MinLon && ctx.CurrentLon <= c.MaxLon) {
 				return fmt.Errorf("longitude %.6f outside [%.6f, %.6f]",
 					ctx.CurrentLon, c.MinLon, c.MaxLon)
 			}
 		} else {
-			if ctx.CurrentLon < c.MinLon && ctx.CurrentLon > c.MaxLon {
+			if !(ctx.CurrentLon >= c.MinLon || ctx.CurrentLon <= c.MaxLon) {
 				return fmt.Errorf("longitude %.6f outside wrapped [%.6f, %.6f]",
 					ctx.CurrentLon, c.MinLon, c.MaxLon)
 			}
 		}
 		// Altitude bounds are ignored when both are zero.
 		if c.MinAltM != 0 || c.MaxAltM != 0 {
-			if ctx.CurrentAltM < c.MinAltM || ctx.CurrentAltM > c.MaxAltM {
+			if !allFinite(ctx.CurrentAltM) {
+				return errInvalidAltitude
+			}
+			if !(ctx.CurrentAltM >= c.MinAltM && ctx.CurrentAltM <= c.MaxAltM) {
 				return fmt.Errorf("altitude %.1fm outside [%.1fm, %.1fm]", ctx.CurrentAltM, c.MinAltM, c.MaxAltM)
 			}
 		}
@@ -162,17 +189,23 @@ func evaluateConstraint(c Constraint, certID string, ctx VerifierContext, now ti
 		if c.TZ == "" || c.Start == "" || c.End == "" {
 			return fmt.Errorf("malformed time_window: tz/start/end required")
 		}
-		loc, err := time.LoadLocation(c.TZ)
-		if err != nil {
-			return fmt.Errorf("unknown timezone %q", c.TZ)
-		}
+		// Start, end, then zone: the same order in every SDK, so a cert with
+		// several faults gets the same error_reason everywhere.
 		start, err := parseHHMM(c.Start)
 		if err != nil {
-			return fmt.Errorf("bad start time: %w", err)
+			return fmt.Errorf("bad start time: %s", c.Start)
 		}
 		end, err := parseHHMM(c.End)
 		if err != nil {
-			return fmt.Errorf("bad end time: %w", err)
+			return fmt.Errorf("bad end time: %s", c.End)
+		}
+		// Zones come from the pinned IANA release embedded for v2 (SPEC-v2
+		// §5.2), matched exactly. time.LoadLocation would read the host's
+		// zone files, which can fold case, and would resolve "Local" to the
+		// verifier's own zone, so the verdict would depend on the machine.
+		loc, err := tzdbv2.Load(c.TZ)
+		if err != nil {
+			return fmt.Errorf("unknown timezone %q", c.TZ)
 		}
 		local := now.In(loc)
 		cur := local.Hour()*60 + local.Minute()
@@ -195,7 +228,13 @@ func evaluateConstraint(c Constraint, certID string, ctx VerifierContext, now ti
 		if !ctx.HasSpeed {
 			return errConstraintUnverifiable("no current speed in context")
 		}
-		if ctx.CurrentSpeedMps > c.MaxMps {
+		if !allFinite(c.MaxMps) {
+			return errNonFiniteParams(c.Type)
+		}
+		if !(allFinite(ctx.CurrentSpeedMps) && ctx.CurrentSpeedMps >= 0) {
+			return errInvalidSpeed
+		}
+		if !(ctx.CurrentSpeedMps <= c.MaxMps) {
 			return fmt.Errorf("speed %.2fmps exceeds max %.2fmps", ctx.CurrentSpeedMps, c.MaxMps)
 		}
 		return nil
@@ -204,10 +243,19 @@ func evaluateConstraint(c Constraint, certID string, ctx VerifierContext, now ti
 		if !ctx.HasAmount {
 			return errConstraintUnverifiable("no requested amount in context")
 		}
+		if ctx.RequestedCurrency == "" {
+			return errConstraintUnverifiable("no requested currency in context")
+		}
+		if !allFinite(c.MaxAmount) {
+			return errNonFiniteParams(c.Type)
+		}
+		if !(allFinite(ctx.RequestedAmount) && ctx.RequestedAmount >= 0) {
+			return errInvalidAmount
+		}
 		if ctx.RequestedCurrency != c.Currency {
 			return fmt.Errorf("currency mismatch: requested %q, constraint %q", ctx.RequestedCurrency, c.Currency)
 		}
-		if ctx.RequestedAmount > c.MaxAmount {
+		if !(ctx.RequestedAmount <= c.MaxAmount) {
 			return fmt.Errorf("amount %.2f %s exceeds max %.2f %s",
 				ctx.RequestedAmount, ctx.RequestedCurrency, c.MaxAmount, c.Currency)
 		}
@@ -238,6 +286,38 @@ func evaluateConstraint(c Constraint, certID string, ctx VerifierContext, now ti
 }
 
 // ---- helpers ----
+
+// Supplied context that is not a usable number is unacceptable, not absent:
+// it fails constraint_denied, exactly like an invalid RequestedPath (SPEC
+// §5.16). NaN compares false against every bound, so without these checks
+// a NaN position, speed or amount would pass. The messages are part of the
+// cross-SDK error_reason contract; keep them byte-identical in every SDK.
+var (
+	errInvalidLocation = errors.New("invalid current location: latitude must be within [-90, 90] and longitude within [-180, 180]")
+	errInvalidAltitude = errors.New("invalid current altitude: must be a finite number")
+	errInvalidSpeed    = errors.New("invalid current speed: must be a finite, non-negative number")
+	errInvalidAmount   = errors.New("invalid requested amount: must be a finite, non-negative number")
+)
+
+func errNonFiniteParams(t ConstraintType) error {
+	return fmt.Errorf("malformed %s: parameters must be finite numbers", t)
+}
+
+func allFinite(xs ...float64) bool {
+	for _, x := range xs {
+		if math.IsNaN(x) || math.IsInf(x, 0) {
+			return false
+		}
+	}
+	return true
+}
+
+// validLocation is false for NaN, infinities and out-of-range coordinates.
+// Out-of-range values matter too: the haversine formula is periodic, so a
+// latitude of 366.25 would otherwise be treated as 6.25.
+func validLocation(lat, lon float64) bool {
+	return lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180
+}
 
 type unverifiableError struct{ reason string }
 
@@ -313,9 +393,14 @@ func pointInPolygon(lat, lon float64, poly [][2]float64) bool {
 	return inside
 }
 
+func isASCIIDigit(b byte) bool { return b >= '0' && b <= '9' }
+
 // parseHHMM — "HH:MM" 24-hour clock → minutes-since-midnight.
 func parseHHMM(s string) (int, error) {
-	if len(s) != 5 || s[2] != ':' {
+	// Exactly two ASCII digits, a colon, two ASCII digits. Without the
+	// digit check, s[i]-'0' turns "1/:00" into 09:00.
+	if len(s) != 5 || s[2] != ':' || !isASCIIDigit(s[0]) || !isASCIIDigit(s[1]) ||
+		!isASCIIDigit(s[3]) || !isASCIIDigit(s[4]) {
 		return 0, fmt.Errorf("expected HH:MM, got %q", s)
 	}
 	h := int(s[0]-'0')*10 + int(s[1]-'0')

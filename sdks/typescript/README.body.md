@@ -11,6 +11,10 @@ install resolves to the latest v1 release until `2.0.0`. The v2 API is at
 root. To keep the exact v1 release next to it, use an alias:
 `npm install ratify-v1@npm:@identities-ai/ratify-protocol@1.0.0-alpha.21`.
 
+The SDK needs Node.js 20.19.0 or newer, the minimum its noble cryptography
+dependencies support, and CI tests that exact version. For production, use a
+current Node.js LTS release.
+
 ### Bundle size
 
 The package declares `"sideEffects": false`, so a bundler drops every module
@@ -184,7 +188,7 @@ Signed payloads follow Ratify's canonical JSON rules (see [SPEC.md §6](https://
 import { canonicalJSON, delegationSignBytes, challengeSignBytes } from "@identities-ai/ratify-protocol";
 ```
 
-These produce byte-identical output to the Go reference implementation. The `test/conformance.test.ts` suite runs the 82 published test vectors through the TS code and asserts byte-for-byte equivalence.
+These produce byte-identical output to the Go reference implementation. The `test/conformance.test.ts` suite runs the 151 published test vectors through the TS code and asserts byte-for-byte equivalence.
 
 ## Wire transport
 

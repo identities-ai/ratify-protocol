@@ -348,9 +348,9 @@ fn run_ordering(builtin_standard: bool) {
         failures.join("\n")
     );
     // Exact counts, so a dropped vector fails; the README states the same.
-    assert_eq!(vectors.len(), 515, "verifier-ordering vectors");
+    assert_eq!(vectors.len(), 550, "verifier-ordering vectors");
     let want_stages: BTreeMap<String, usize> = [
-        ("committed", 362),
+        ("committed", 397),
         ("evaluating", 2),
         ("preflight", 149),
         ("replay", 2),
@@ -366,7 +366,7 @@ fn run_ordering(builtin_standard: bool) {
     assert_eq!(registry, 5, "reference trust registry cases");
     let readme = readme_line("verifier-ordering.json");
     assert!(
-        readme.contains("515 end-to-end live-verifier cases (149 pre-claim, 2 replay, 362 committed, 2 evaluating"),
+        readme.contains("550 end-to-end live-verifier cases (149 pre-claim, 2 replay, 397 committed, 2 evaluating"),
         "README row: {readme}"
     );
 }

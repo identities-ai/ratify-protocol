@@ -17,8 +17,8 @@
 use std::borrow::Cow;
 use std::fmt;
 
-use sha3::digest::{ExtendableOutput, Update, XofReader};
-use sha3::Shake256;
+use shake::{ExtendableOutput, Update, XofReader};
+use shake::Shake256;
 
 use super::context::V2Context;
 use super::crypto::{

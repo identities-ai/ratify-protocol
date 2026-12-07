@@ -34,6 +34,11 @@ pub mod verify;
 pub mod wire;
 #[cfg(feature = "std")]
 pub mod v2;
+// The pinned IANA zone database. It sits with Protocol v2, which defines it,
+// and also builds without `std` because v1 `time_window` reads its zones
+// from the same archive.
+#[path = "v2/tzdb.rs"]
+pub(crate) mod tzdb;
 
 pub use canonical::{base64_std_decode, base64_std_encode, hex_decode, hex_encode};
 #[cfg(feature = "std")]
@@ -91,7 +96,8 @@ pub use resource_path::{
     validate_params_value, validate_resource_constraints,
 };
 pub use wire::{
-    check_json_nesting_depth, check_receipt_structure, encode_verification_receipt,
+    check_json_nesting_depth, check_receipt_structure, check_wire_integer_domain,
+    encode_verification_receipt,
 };
 #[cfg(feature = "std")]
 pub use wire::{decode_delegation_cert, decode_proof_bundle, decode_verification_receipt};

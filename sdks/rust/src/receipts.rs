@@ -14,7 +14,7 @@
 use alloc::{format, string::String, string::ToString, vec, vec::Vec};
 
 use crate::canonical::{
-    encode_bool, encode_bytes_b64, encode_f64, encode_hybrid_pub_key, encode_hybrid_sig, encode_i32,
+    check_integer_domain, encode_bool, encode_bytes_b64, encode_f64, encode_hybrid_pub_key, encode_hybrid_sig, encode_i32,
     encode_i64, encode_str, encode_str_array,
 };
 use crate::crypto::{sign_both, verify_both};
@@ -23,7 +23,7 @@ use crate::types::{
     VerificationReceipt, VerifierContext, VerifyResult,
 };
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Digest, Sha256};
 
 type HmacSha256 = Hmac<Sha256>;
@@ -84,6 +84,7 @@ pub fn bundle_hash(bundle: &ProofBundle) -> Result<Vec<u8>, String> {
     out.push_str(",\"stream_id\":"); encode_bytes_b64(&bundle.stream_id, &mut out);
     out.push_str(",\"stream_seq\":"); encode_i64(bundle.stream_seq, &mut out);
     out.push('}');
+    check_integer_domain(&out).map_err(|e| format!("canonicalizing bundle for hash: {}", e))?;
     let bytes = out.into_bytes();
     Ok(Sha256::digest(&bytes).to_vec())
 }
@@ -143,6 +144,7 @@ fn verification_receipt_sign_bytes(r: &VerificationReceipt) -> Result<Vec<u8>, S
     out.push_str(sep);
     out.push_str("\"version\":"); encode_i32(r.version, &mut out);
     out.push('}');
+    check_integer_domain(&out)?;
     Ok(out.into_bytes())
 }
 
@@ -179,7 +181,8 @@ pub fn issue_verification_receipt(
             ml_dsa_65: Vec::new(),
         },
     };
-    let signable = verification_receipt_sign_bytes(&r)?;
+    let signable = verification_receipt_sign_bytes(&r)
+        .map_err(|e| format!("serializing verification receipt: {}", e))?;
     r.signature = sign_both(&signable, verifier_priv);
     Ok(r)
 }
@@ -197,7 +200,8 @@ pub fn verify_verification_receipt(r: &VerificationReceipt) -> Result<(), String
     if r.prev_hash.len() != 32 {
         return Err(format!("prev_hash must be 32 bytes, got {}", r.prev_hash.len()));
     }
-    let signable = verification_receipt_sign_bytes(r)?;
+    let signable = verification_receipt_sign_bytes(r)
+        .map_err(|e| format!("serializing receipt for verification: {}", e))?;
     verify_both(&signable, &r.signature, &r.verifier_pub)
 }
 
@@ -222,18 +226,33 @@ pub fn verifier_context_hash(ctx: &VerifierContext) -> Result<Vec<u8>, String> {
     let has_amount = ctx.requested_amount.is_some();
     let has_location = ctx.current_lat.is_some() && ctx.current_lon.is_some();
     let has_speed = ctx.current_speed_mps.is_some();
+    // As in Go, a field is hashed only when its presence flag holds (the
+    // location fields need both lat and lon; the currency needs an amount);
+    // otherwise it is 0 or "".
+    let alt = if has_location { ctx.current_alt_m.unwrap_or(0.0) } else { 0.0 };
+    let lat = if has_location { ctx.current_lat.unwrap_or(0.0) } else { 0.0 };
+    let lon = if has_location { ctx.current_lon.unwrap_or(0.0) } else { 0.0 };
+    let speed = ctx.current_speed_mps.unwrap_or(0.0);
+    let amount = ctx.requested_amount.unwrap_or(0.0);
+    let currency = if has_amount { ctx.requested_currency.as_deref().unwrap_or("") } else { "" };
+    // NaN and infinity have no canonical JSON form; Go's encoder fails on
+    // them, so this does too.
+    if ![alt, lat, lon, speed, amount].iter().all(|x| x.is_finite()) {
+        return Err("canonicalizing verifier context: non-finite number".to_string());
+    }
     let mut out = String::new();
     out.push('{');
-    out.push_str("\"current_alt_m\":"); encode_f64(ctx.current_alt_m.unwrap_or(0.0), &mut out);
-    out.push_str(",\"current_lat\":"); encode_f64(ctx.current_lat.unwrap_or(0.0), &mut out);
-    out.push_str(",\"current_lon\":"); encode_f64(ctx.current_lon.unwrap_or(0.0), &mut out);
-    out.push_str(",\"current_speed_mps\":"); encode_f64(ctx.current_speed_mps.unwrap_or(0.0), &mut out);
+    out.push_str("\"current_alt_m\":"); encode_f64(alt, &mut out);
+    out.push_str(",\"current_lat\":"); encode_f64(lat, &mut out);
+    out.push_str(",\"current_lon\":"); encode_f64(lon, &mut out);
+    out.push_str(",\"current_speed_mps\":"); encode_f64(speed, &mut out);
     out.push_str(",\"has_amount\":"); encode_bool(has_amount, &mut out);
     out.push_str(",\"has_location\":"); encode_bool(has_location, &mut out);
     out.push_str(",\"has_speed\":"); encode_bool(has_speed, &mut out);
-    out.push_str(",\"requested_amount\":"); encode_f64(ctx.requested_amount.unwrap_or(0.0), &mut out);
-    out.push_str(",\"requested_currency\":"); encode_str(ctx.requested_currency.as_deref().unwrap_or(""), &mut out);
+    out.push_str(",\"requested_amount\":"); encode_f64(amount, &mut out);
+    out.push_str(",\"requested_currency\":"); encode_str(currency, &mut out);
     out.push('}');
+    check_integer_domain(&out).map_err(|e| format!("canonicalizing verifier context: {}", e))?;
     let bytes = out.into_bytes();
     Ok(Sha256::digest(&bytes).to_vec())
 }
@@ -258,6 +277,7 @@ fn policy_verdict_sign_bytes(v: &PolicyVerdict) -> Result<Vec<u8>, String> {
     out.push_str(",\"verdict_id\":"); encode_str(&v.verdict_id, &mut out);
     out.push_str(",\"version\":"); encode_i32(v.version, &mut out);
     out.push('}');
+    check_integer_domain(&out)?;
     Ok(out.into_bytes())
 }
 
@@ -306,7 +326,8 @@ pub fn issue_policy_verdict(
         valid_until,
         mac: Vec::new(),
     };
-    let signable = policy_verdict_sign_bytes(&v)?;
+    let signable = policy_verdict_sign_bytes(&v)
+        .map_err(|e| format!("serializing policy verdict for MAC: {}", e))?;
     let mut mac = HmacSha256::new_from_slice(policy_secret).map_err(|e| e.to_string())?;
     mac.update(&signable);
     v.mac = mac.finalize().into_bytes().to_vec();
@@ -336,7 +357,8 @@ pub fn verify_policy_verdict(
     if v.mac.len() != 32 {
         return Err(format!("mac must be 32 bytes, got {}", v.mac.len()));
     }
-    let signable = policy_verdict_sign_bytes(v)?;
+    let signable = policy_verdict_sign_bytes(v)
+        .map_err(|e| format!("serializing policy verdict for MAC check: {}", e))?;
     let mut mac = HmacSha256::new_from_slice(policy_secret).map_err(|e| e.to_string())?;
     mac.update(&signable);
     mac.verify_slice(&v.mac)

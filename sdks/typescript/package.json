@@ -36,7 +36,8 @@
     "prepublishOnly": "rm -rf dist && tsc && npm test",
     "clean": "rm -rf dist",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
-    "generate:cross-sdk": "node --import tsx/esm scripts/generate-cross-sdk-v2.ts"
+    "generate:cross-sdk": "node --import tsx/esm scripts/generate-cross-sdk-v2.ts",
+    "generate:tzdb-names": "node --import tsx/esm scripts/generate-tzdb-names.ts"
   },
   "keywords": [
     "ratify",
@@ -82,6 +83,6 @@
     "typescript": "^5.6.0"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.19.0"
   }
 }

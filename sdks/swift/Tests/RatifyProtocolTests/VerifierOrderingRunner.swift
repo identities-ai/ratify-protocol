@@ -7,7 +7,7 @@ enum VerifierOrderingRunner {
         let file = "verifier-ordering.json"
         let vectors = Corpus.load(file).arr("vectors")
         let count = vectors.count
-        XCTAssertEqual(count, 515)
+        XCTAssertEqual(count, 550)
         XCTAssertEqual(Set(vectors.map { $0.obj("expected").s("stage") }),
             Set(["preflight", "replay", "evaluating", "committed"]))
         let tests = ClaimTests(selector: #selector(ClaimTests.corpusHarness))

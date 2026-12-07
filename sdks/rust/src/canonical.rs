@@ -21,11 +21,59 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 /// Canonical JSON-encode a serde_json::Value.
 ///
 /// Available with the `std` feature only (requires `serde_json`).
+///
+/// Fails, as Go's encoder does, when the output would carry an integer
+/// beyond the safe-integer range (SPEC §6.2); see [`check_integer_domain`].
 #[cfg(feature = "std")]
-pub fn canonical_json(value: &serde_json::Value) -> Vec<u8> {
+pub fn canonical_json(value: &serde_json::Value) -> Result<Vec<u8>, String> {
     let mut out = String::new();
     encode_value(value, &mut out);
-    out.into_bytes()
+    check_integer_domain(&out)?;
+    Ok(out.into_bytes())
+}
+
+/// Largest integer a double-precision JSON parser holds exactly: 2^53-1.
+pub const MAX_SAFE_INTEGER: i64 = (1 << 53) - 1;
+
+/// Refuse canonical JSON that carries an integer token beyond
+/// [-(2^53-1), 2^53-1] (SPEC §6.2). A whole-number f64 from 2^53 up to 1e21
+/// is written as such a token; strict wire decoders reject it, and Go's
+/// encoder refuses to produce it, so every signable built here is checked
+/// the same way. Numbers with a fraction or exponent pass. `json` must be
+/// output of this module's encoders (valid JSON).
+pub fn check_integer_domain(json: &str) -> Result<(), String> {
+    let b = json.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'"' => {
+                // Skip the string, honouring backslash escapes.
+                i += 1;
+                while i < b.len() && b[i] != b'"' {
+                    i += if b[i] == b'\\' { 2 } else { 1 };
+                }
+                i += 1;
+            }
+            b'-' | b'0'..=b'9' => {
+                let start = i;
+                while i < b.len() && matches!(b[i], b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9') {
+                    i += 1;
+                }
+                let token = &json[start..i];
+                if !token.contains(['.', 'e', 'E']) {
+                    let ok = token.parse::<i64>().is_ok_and(|v| (-MAX_SAFE_INTEGER..=MAX_SAFE_INTEGER).contains(&v));
+                    if !ok {
+                        return Err(format!(
+                            "canonical JSON: integer {} outside the safe-integer range [-(2^53-1), 2^53-1]",
+                            token
+                        ));
+                    }
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    Ok(())
 }
 
 #[cfg(feature = "std")]
@@ -86,9 +134,8 @@ fn encode_number(n: &serde_json::Number) -> String {
         return u.to_string();
     }
     if let Some(f) = n.as_f64() {
-        if f.is_finite() && f.fract() == 0.0 && f.abs() < 1e15 {
-            // Whole-number f64 → integer form.
-            return (f as i64).to_string();
+        if f.is_finite() {
+            return es_number(f);
         }
         return f.to_string();
     }
@@ -163,10 +210,72 @@ pub fn encode_i32(n: i32, out: &mut String) {
 /// Write a canonical-JSON f64 following the Ratify integer-valued rule:
 /// whole-number f64s emit as shortest decimal integer; others as-is.
 pub fn encode_f64(n: f64, out: &mut String) {
-    if n.is_finite() && n.fract() == 0.0 && n.abs() < 1e15 {
-        out.push_str(&(n as i64).to_string());
+    if n.is_finite() {
+        out.push_str(&es_number(n));
     } else {
         out.push_str(&n.to_string());
+    }
+}
+
+/// RFC 8785 number form (SPEC §6.1): ECMAScript Number::toString of the
+/// shortest round-trip digits, the form Go and TypeScript produce. Rust's
+/// Display never uses an exponent, so 1e-7 used to be written 0.0000001 and
+/// a cert carrying such a constraint value failed signature checks in the
+/// other SDKs. Negative zero is written as 0. `n` must be finite.
+pub fn es_number(n: f64) -> String {
+    if n == 0.0 {
+        return "0".to_string();
+    }
+    // LowerExp without a precision gives the shortest round-trip digit
+    // count, for example "1.2345e-7" or "1e2". When two strings of that
+    // length both round-trip (the value sits exactly between them),
+    // ECMAScript takes the one closest to the value, ties to even; Rust's
+    // shortest printer can pick the other. Re-rounding to that many
+    // significant digits with an explicit precision is exact and
+    // round-half-even, which selects the ECMAScript string.
+    let shortest = format!("{:e}", n.abs());
+    let sig = shortest
+        .split_once('e')
+        .expect("LowerExp has an exponent")
+        .0
+        .chars()
+        .filter(|c| *c != '.')
+        .count();
+    let rounded = format!("{:.*e}", sig - 1, n.abs());
+    // Next to a power of two the round-trip interval is lopsided, and the
+    // nearest decimal of that length can fall outside it. ECMAScript only
+    // chooses among strings that round-trip, so keep the shortest printer's
+    // string in that case.
+    let sci = if rounded.parse::<f64>() == Ok(n.abs()) {
+        rounded
+    } else {
+        shortest
+    };
+    let (mantissa, exp) = sci.split_once('e').expect("LowerExp has an exponent");
+    let exp: i32 = exp.parse().expect("LowerExp exponent is an integer");
+    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
+    let digits = digits.trim_end_matches('0').to_string();
+    let k = digits.len() as i32;
+    let point = exp + 1; // value = 0.<digits> x 10^point
+    let body = if k <= point && point <= 21 {
+        format!("{}{}", digits, "0".repeat((point - k) as usize))
+    } else if 0 < point && point <= 21 {
+        format!("{}.{}", &digits[..point as usize], &digits[point as usize..])
+    } else if -6 < point && point <= 0 {
+        format!("0.{}{}", "0".repeat((-point) as usize), digits)
+    } else {
+        let e = point - 1;
+        let m = if k > 1 {
+            format!("{}.{}", &digits[..1], &digits[1..])
+        } else {
+            digits.clone()
+        };
+        format!("{}e{}{}", m, if e >= 0 { "+" } else { "-" }, e.abs())
+    };
+    if n < 0.0 {
+        format!("-{}", body)
+    } else {
+        body
     }
 }
 
@@ -447,5 +556,64 @@ pub mod wire_int {
             ));
         }
         serializer.serialize_i64(*v)
+    }
+}
+
+#[cfg(test)]
+mod es_number_tests {
+    use super::{canonical_json, check_integer_domain, es_number};
+
+    // RFC 8785 number form (SPEC §6.1): what ECMAScript String(value) gives,
+    // and what Go and TypeScript sign. Any other string breaks signatures
+    // across SDKs.
+    // Canonical JSON may not carry an integer beyond 2^53-1 (SPEC §6.2). A
+    // whole-number f64 from 2^53 up to 1e21 prints as one, so Go refuses to
+    // encode it; this SDK used to sign it, and such a cert verified here but
+    // failed in Go.
+    #[test]
+    fn refuses_integers_beyond_safe_range() {
+        let ok = |s: &str| check_integer_domain(s).is_ok();
+        assert!(ok(r#"{"n":9007199254740991}"#));
+        assert!(ok(r#"{"n":-9007199254740991}"#));
+        assert!(ok(r#"{"n":1e+21,"m":1.5e+300,"f":1608882928643910.2}"#));
+        assert!(ok(r#"{"s":"10000000000000000 \" 99999999999999999"}"#));
+        assert!(!ok(r#"{"n":9007199254740992}"#));
+        assert!(!ok(r#"{"n":-9007199254740992}"#));
+        assert!(!ok(r#"[1,99999999999999999999999]"#));
+        assert_eq!(
+            check_integer_domain(&format!("{{\"max_amount\":{}}}", es_number(1e16))).unwrap_err(),
+            "canonical JSON: integer 10000000000000000 outside the safe-integer range [-(2^53-1), 2^53-1]"
+        );
+        let v: serde_json::Value = serde_json::from_str(r#"{"n":1e16}"#).unwrap();
+        assert!(canonical_json(&v).is_err());
+        let v: serde_json::Value = serde_json::from_str(r#"{"n":1e21}"#).unwrap();
+        assert_eq!(canonical_json(&v).unwrap(), br#"{"n":1e+21}"#);
+    }
+
+    #[test]
+    // 1608882928643910.25 is exactly representable (spacing 0.25 at this size).
+    #[allow(clippy::excessive_precision)]
+    fn matches_ecmascript_number_to_string() {
+        let cases: &[(f64, &str)] = &[
+            (1e-5, "0.00001"),
+            (1e-6, "0.000001"),
+            (1e-7, "1e-7"), // Display gives 0.0000001
+            (-1e-7, "-1e-7"),
+            (2.5e-7, "2.5e-7"),
+            (123.456, "123.456"),
+            (100.0, "100"),
+            (1e15, "1000000000000000"),
+            (1e20, "100000000000000000000"),
+            (1e21, "1e+21"),
+            (1.5e300, "1.5e+300"),
+            (5e-324, "5e-324"),
+            (-0.0, "0"),
+            // Halfway between two 17-digit strings that both round-trip:
+            // ECMAScript takes the even one.
+            (1608882928643910.25, "1608882928643910.2"),
+        ];
+        for (v, want) in cases {
+            assert_eq!(es_number(*v), *want, "value {:e}", v);
+        }
     }
 }

@@ -440,7 +440,13 @@ async function _verifyBundle(
   // live Policy provider entirely. Stale/mismatched verdicts fall back to
   // live policy.
   if (opts.policy_verdict && opts.required_scope && opts.policy_secret) {
-    const ctxHash = verifierContextHash(opts.context ?? {});
+    let ctxHash: Uint8Array;
+    try {
+      ctxHash = verifierContextHash(opts.context ?? {});
+    } catch (e) {
+      // As in Go: a context with no canonical form fails closed.
+      return invalid("policy_error", `verifier context hash failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
     const verdictErr = verifyPolicyVerdict(
       opts.policy_verdict,
       opts.policy_secret,
@@ -991,7 +997,12 @@ export async function verifyTransactionReceipt(
   }
 
   // Canonical signable bytes.
-  const signable = transactionReceiptSignBytes(receipt);
+  let signable: Uint8Array;
+  try {
+    signable = transactionReceiptSignBytes(receipt);
+  } catch (e) {
+    return { valid: false, error_reason: `signable_serialize: ${e instanceof Error ? e.message : String(e)}` };
+  }
 
   const partyResults: VerifyResult[] = new Array(receipt.parties.length);
   for (let i = 0; i < receipt.parties.length; i++) {

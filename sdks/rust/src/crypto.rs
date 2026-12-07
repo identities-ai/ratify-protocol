@@ -13,11 +13,11 @@ use alloc::{format, string::String, string::ToString, vec::Vec};
 use ed25519_dalek::{Signature as EdSignature, Signer as _, SigningKey, VerifyingKey};
 use fips204::ml_dsa_65;
 use fips204::traits::{SerDes, Signer as MlSigner, Verifier as MlVerifier};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Digest, Sha256};
 
 use crate::canonical::{
-    encode_bytes_b64, encode_constraints, encode_hybrid_pub_key, encode_i32, encode_i64,
+    check_integer_domain, encode_bytes_b64, encode_constraints, encode_hybrid_pub_key, encode_i32, encode_i64,
     encode_str, encode_str_array,
 };
 use crate::crypto_v2::{validate_ed_public_key, validate_ed_signature};
@@ -234,7 +234,10 @@ fn now_unix() -> i64 {
 /// bytes are deterministic across issuers and cross-SDK.
 /// Keys in lex order: cert_id, constraints, expires_at, issued_at, issuer_id,
 /// issuer_pub_key, scope, subject_id, subject_pub_key, version.
-pub fn delegation_sign_bytes(cert: &DelegationCert) -> Vec<u8> {
+///
+/// Fails, as Go does, when a constraint bound or timestamp would be written
+/// as an integer beyond the safe-integer range (SPEC §6.2).
+pub fn delegation_sign_bytes(cert: &DelegationCert) -> Result<Vec<u8>, String> {
     let mut out = String::new();
     out.push('{');
     out.push_str("\"cert_id\":");  encode_str(&cert.cert_id, &mut out);
@@ -248,7 +251,8 @@ pub fn delegation_sign_bytes(cert: &DelegationCert) -> Vec<u8> {
     out.push_str(",\"subject_pub_key\":");  encode_hybrid_pub_key(&cert.subject_pub_key, &mut out);
     out.push_str(",\"version\":");     encode_i32(cert.version, &mut out);
     out.push('}');
-    out.into_bytes()
+    check_integer_domain(&out)?;
+    Ok(out.into_bytes())
 }
 
 /// Canonical bytes signed to produce ProofBundle.challenge_sig.
@@ -299,19 +303,20 @@ pub fn challenge_sign_bytes_with_stream(
 
 /// Canonical bytes signed to produce RevocationList.signature.
 /// Keys: issuer_id, revoked_certs, updated_at.
-pub fn revocation_sign_bytes(list: &RevocationList) -> Vec<u8> {
+pub fn revocation_sign_bytes(list: &RevocationList) -> Result<Vec<u8>, String> {
     let mut out = String::new();
     out.push('{');
     out.push_str("\"issuer_id\":");    encode_str(&list.issuer_id, &mut out);
     out.push_str(",\"revoked_certs\":");  encode_str_array(&list.revoked_certs, &mut out);
     out.push_str(",\"updated_at\":");  encode_i64(list.updated_at, &mut out);
     out.push('}');
-    out.into_bytes()
+    check_integer_domain(&out)?;
+    Ok(out.into_bytes())
 }
 
 /// Canonical bytes signed by both old and new keys in KeyRotationStatement.
 /// Keys: new_id, new_pub_key, old_id, old_pub_key, reason, rotated_at, version.
-pub fn key_rotation_sign_bytes(stmt: &KeyRotationStatement) -> Vec<u8> {
+pub fn key_rotation_sign_bytes(stmt: &KeyRotationStatement) -> Result<Vec<u8>, String> {
     let mut out = String::new();
     out.push('{');
     out.push_str("\"new_id\":");      encode_str(&stmt.new_id, &mut out);
@@ -322,7 +327,8 @@ pub fn key_rotation_sign_bytes(stmt: &KeyRotationStatement) -> Vec<u8> {
     out.push_str(",\"rotated_at\":"); encode_i64(stmt.rotated_at, &mut out);
     out.push_str(",\"version\":");    encode_i32(stmt.version, &mut out);
     out.push('}');
-    out.into_bytes()
+    check_integer_domain(&out)?;
+    Ok(out.into_bytes())
 }
 
 // ----------------------------------------------------------------------
@@ -496,7 +502,9 @@ pub fn issue_delegation(
             ));
         }
     }
-    cert.signature = sign_both(&delegation_sign_bytes(cert), issuer_priv);
+    let data = delegation_sign_bytes(cert)
+        .map_err(|e| format!("serializing delegation for signing: {}", e))?;
+    cert.signature = sign_both(&data, issuer_priv);
     Ok(())
 }
 
@@ -505,8 +513,11 @@ pub fn verify_delegation_signature(cert: &DelegationCert) -> bool {
 }
 
 pub fn verify_delegation_signature_e(cert: &DelegationCert) -> Result<(), String> {
+    // A cert with no canonical bytes fails the signature check, as in Go.
+    let data = delegation_sign_bytes(cert)
+        .map_err(|e| format!("serializing delegation for verification: {}", e))?;
     verify_both(
-        &delegation_sign_bytes(cert),
+        &data,
         &cert.signature,
         &cert.issuer_pub_key,
     )
@@ -602,17 +613,24 @@ pub fn verify_challenge_signature_with_stream(
     )
 }
 
-pub fn issue_revocation_list(list: &mut RevocationList, issuer_priv: &HybridPrivateKey) {
-    list.signature = sign_both(&revocation_sign_bytes(list), issuer_priv);
+pub fn issue_revocation_list(
+    list: &mut RevocationList,
+    issuer_priv: &HybridPrivateKey,
+) -> Result<(), String> {
+    let data = revocation_sign_bytes(list)
+        .map_err(|e| format!("serializing revocation list for signing: {}", e))?;
+    list.signature = sign_both(&data, issuer_priv);
+    Ok(())
 }
 
 pub fn verify_revocation_list(list: &RevocationList, issuer_pub: &HybridPublicKey) -> bool {
-    verify_both(&revocation_sign_bytes(list), &list.signature, issuer_pub).is_ok()
+    revocation_sign_bytes(list)
+        .is_ok_and(|data| verify_both(&data, &list.signature, issuer_pub).is_ok())
 }
 
 /// Canonical bytes signed to produce RevocationPush.signature.
 /// Keys: entries, issuer_id, pushed_at, seq_no.
-pub fn revocation_push_sign_bytes(push: &RevocationPush) -> Vec<u8> {
+pub fn revocation_push_sign_bytes(push: &RevocationPush) -> Result<Vec<u8>, String> {
     let mut out = String::new();
     out.push('{');
     out.push_str("\"entries\":");    encode_str_array(&push.entries, &mut out);
@@ -620,25 +638,28 @@ pub fn revocation_push_sign_bytes(push: &RevocationPush) -> Vec<u8> {
     out.push_str(",\"pushed_at\":"); encode_i64(push.pushed_at, &mut out);
     out.push_str(",\"seq_no\":");   encode_i64(push.seq_no, &mut out);
     out.push('}');
-    out.into_bytes()
+    check_integer_domain(&out)?;
+    Ok(out.into_bytes())
 }
 
-pub fn issue_revocation_push(push: &mut RevocationPush, issuer_priv: &HybridPrivateKey) {
-    push.signature = sign_both(&revocation_push_sign_bytes(push), issuer_priv);
+pub fn issue_revocation_push(
+    push: &mut RevocationPush,
+    issuer_priv: &HybridPrivateKey,
+) -> Result<(), String> {
+    let data = revocation_push_sign_bytes(push)
+        .map_err(|e| format!("serializing revocation push for signing: {}", e))?;
+    push.signature = sign_both(&data, issuer_priv);
+    Ok(())
 }
 
 pub fn verify_revocation_push(push: &RevocationPush, issuer_pub: &HybridPublicKey) -> bool {
-    verify_both(
-        &revocation_push_sign_bytes(push),
-        &push.signature,
-        issuer_pub,
-    )
-    .is_ok()
+    revocation_push_sign_bytes(push)
+        .is_ok_and(|data| verify_both(&data, &push.signature, issuer_pub).is_ok())
 }
 
 /// Canonical bytes signed to produce WitnessEntry.signature.
 /// Keys: entry_data, prev_hash, timestamp, witness_id.
-pub fn witness_entry_sign_bytes(entry: &WitnessEntry) -> Vec<u8> {
+pub fn witness_entry_sign_bytes(entry: &WitnessEntry) -> Result<Vec<u8>, String> {
     let mut out = String::new();
     out.push('{');
     out.push_str("\"entry_data\":"); encode_bytes_b64(&entry.entry_data, &mut out);
@@ -646,32 +667,37 @@ pub fn witness_entry_sign_bytes(entry: &WitnessEntry) -> Vec<u8> {
     out.push_str(",\"timestamp\":"); encode_i64(entry.timestamp, &mut out);
     out.push_str(",\"witness_id\":"); encode_str(&entry.witness_id, &mut out);
     out.push('}');
-    out.into_bytes()
+    check_integer_domain(&out)?;
+    Ok(out.into_bytes())
 }
 
-pub fn issue_witness_entry(entry: &mut WitnessEntry, witness_priv: &HybridPrivateKey) {
-    entry.signature = sign_both(&witness_entry_sign_bytes(entry), witness_priv);
+pub fn issue_witness_entry(
+    entry: &mut WitnessEntry,
+    witness_priv: &HybridPrivateKey,
+) -> Result<(), String> {
+    let data = witness_entry_sign_bytes(entry)
+        .map_err(|e| format!("serializing witness entry for signing: {}", e))?;
+    entry.signature = sign_both(&data, witness_priv);
+    Ok(())
 }
 
 pub fn verify_witness_entry(entry: &WitnessEntry, witness_pub: &HybridPublicKey) -> bool {
-    verify_both(
-        &witness_entry_sign_bytes(entry),
-        &entry.signature,
-        witness_pub,
-    )
-    .is_ok()
+    witness_entry_sign_bytes(entry)
+        .is_ok_and(|data| verify_both(&data, &entry.signature, witness_pub).is_ok())
 }
 
 pub fn issue_key_rotation_statement(
     stmt: &mut KeyRotationStatement,
     old_priv: &HybridPrivateKey,
     new_priv: &HybridPrivateKey,
-) {
-    let bytes = key_rotation_sign_bytes(stmt);
+) -> Result<(), String> {
+    let bytes = key_rotation_sign_bytes(stmt)
+        .map_err(|e| format!("serializing key rotation for signing: {}", e))?;
     let signature_old = sign_both(&bytes, old_priv);
     let signature_new = sign_both(&bytes, new_priv);
     stmt.signature_old = signature_old;
     stmt.signature_new = signature_new;
+    Ok(())
 }
 
 pub fn verify_key_rotation_statement(stmt: &KeyRotationStatement) -> Result<(), String> {
@@ -693,7 +719,8 @@ pub fn verify_key_rotation_statement(stmt: &KeyRotationStatement) -> Result<(), 
     if !is_key_rotation_reason_known(&stmt.reason) {
         return Err(format!("unknown key rotation reason: {}", stmt.reason));
     }
-    let bytes = key_rotation_sign_bytes(stmt);
+    let bytes = key_rotation_sign_bytes(stmt)
+        .map_err(|e| format!("serializing key rotation for verification: {}", e))?;
     verify_both(&bytes, &stmt.signature_old, &stmt.old_pub_key)
         .map_err(|e| format!("old signature invalid: {}", e))?;
     verify_both(&bytes, &stmt.signature_new, &stmt.new_pub_key)
@@ -725,7 +752,7 @@ pub fn generate_challenge() -> Vec<u8> {
 /// agent_pub_key, party_id, role.
 /// Outer keys: created_at, parties, terms_canonical_json, terms_schema_uri,
 /// transaction_id, version.
-pub fn transaction_receipt_sign_bytes(receipt: &TransactionReceipt) -> Vec<u8> {
+pub fn transaction_receipt_sign_bytes(receipt: &TransactionReceipt) -> Result<Vec<u8>, String> {
     // Sort parties by party_id (lex).
     let mut sorted_parties: Vec<&crate::types::ReceiptParty> = receipt.parties.iter().collect();
     sorted_parties.sort_by(|a, b| a.party_id.cmp(&b.party_id));
@@ -751,7 +778,8 @@ pub fn transaction_receipt_sign_bytes(receipt: &TransactionReceipt) -> Vec<u8> {
     out.push_str(",\"transaction_id\":"); encode_str(&receipt.transaction_id, &mut out);
     out.push_str(",\"version\":"); encode_i32(receipt.version, &mut out);
     out.push('}');
-    out.into_bytes()
+    check_integer_domain(&out)?;
+    Ok(out.into_bytes())
 }
 
 /// Produce a party's hybrid signature over the receipt's canonical signable.
@@ -759,13 +787,14 @@ pub fn sign_transaction_receipt_party(
     receipt: &TransactionReceipt,
     party_id: &str,
     agent_priv: &HybridPrivateKey,
-) -> ReceiptPartySignature {
-    let data = transaction_receipt_sign_bytes(receipt);
+) -> Result<ReceiptPartySignature, String> {
+    let data = transaction_receipt_sign_bytes(receipt)
+        .map_err(|e| format!("serializing receipt for signing: {}", e))?;
     let sig = sign_both(&data, agent_priv);
-    ReceiptPartySignature {
+    Ok(ReceiptPartySignature {
         party_id: party_id.to_string(),
         signature: sig,
-    }
+    })
 }
 
 // ----------------------------------------------------------------------
@@ -775,19 +804,20 @@ pub fn sign_transaction_receipt_party(
 /// 32-byte SHA-256 of the concatenated delegation_sign_bytes of each cert.
 /// Used as a stable chain identity inside SessionToken — a cert rotation
 /// changes chain_hash, invalidating every token issued against the old chain.
-pub fn chain_hash(chain: &[DelegationCert]) -> Vec<u8> {
+/// Fails, as Go's ChainHash does, when a cert has no canonical bytes.
+pub fn chain_hash(chain: &[DelegationCert]) -> Result<Vec<u8>, String> {
     let mut hasher = Sha256::new();
-    for cert in chain {
-        hasher.update(delegation_sign_bytes(cert));
+    for (i, cert) in chain.iter().enumerate() {
+        hasher.update(delegation_sign_bytes(cert).map_err(|e| format!("cert {}: {}", i, e))?);
     }
-    hasher.finalize().to_vec()
+    Ok(hasher.finalize().to_vec())
 }
 
 /// Canonical MAC-input bytes for a SessionToken. The MAC itself is excluded
 /// from the signable (a MAC cannot cover itself).
 /// Keys: agent_id, agent_pub_key, chain_hash, granted_scope, human_id,
 /// issued_at, session_id, valid_until, version.
-pub fn session_token_sign_bytes(token: &SessionToken) -> Vec<u8> {
+pub fn session_token_sign_bytes(token: &SessionToken) -> Result<Vec<u8>, String> {
     let mut scope = token.granted_scope.clone();
     scope.sort();
     let mut out = String::new();
@@ -802,7 +832,8 @@ pub fn session_token_sign_bytes(token: &SessionToken) -> Vec<u8> {
     out.push_str(",\"valid_until\":"); encode_i64(token.valid_until, &mut out);
     out.push_str(",\"version\":");     encode_i32(token.version, &mut out);
     out.push('}');
-    out.into_bytes()
+    check_integer_domain(&out)?;
+    Ok(out.into_bytes())
 }
 
 /// Issue a SessionToken from a previously verified bundle's result. Callers
@@ -835,10 +866,11 @@ pub fn issue_session_token(
         granted_scope: scope,
         issued_at,
         valid_until,
-        chain_hash: chain_hash(&bundle.delegations),
+        chain_hash: chain_hash(&bundle.delegations)?,
         mac: Vec::new(),
     };
-    let signable = session_token_sign_bytes(&token);
+    let signable = session_token_sign_bytes(&token)
+        .map_err(|e| format!("serializing session token for MAC: {}", e))?;
     let mut mac =
         HmacSha256::new_from_slice(session_secret).map_err(|e| format!("init HMAC: {}", e))?;
     mac.update(&signable);
@@ -873,7 +905,10 @@ pub fn verify_session_token_e(
     }
     let mut mac =
         HmacSha256::new_from_slice(session_secret).map_err(|e| format!("init HMAC: {}", e))?;
-    mac.update(&session_token_sign_bytes(token));
+    mac.update(
+        &session_token_sign_bytes(token)
+            .map_err(|e| format!("serializing session token for MAC check: {}", e))?,
+    );
     mac.verify_slice(&token.mac)
         .map_err(|_| "session_token MAC invalid".to_string())?;
     if now < token.issued_at {

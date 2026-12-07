@@ -3256,6 +3256,7 @@ var fixtureGenerators = []func() *fixture{
 	genTimeWindowBadStartNonDigitByte,
 	genTimeWindowBadStartLeadingSpace,
 	genTimeWindowBadStartTrailingDot,
+	genConstraintCanonicalNumbers,
 	genTransactionReceiptTwoPartyValid,
 	genRejectTransactionReceiptMissingPartySignature,
 	genRejectTransactionReceiptPartyTampered,
@@ -3516,4 +3517,38 @@ func genTimeWindowBadStartTrailingDot() *fixture {
 	return timeWindowBadStartFixture("constraint_time_window_bad_start_trailing_dot",
 		"time_window start \"9.:00\" is not two digits. constraint_denied.",
 		"00000000-0000-0000-0000-000000000082", "9.:00")
+}
+
+// constraint_canonical_numbers pins how every SDK writes constraint floats
+// into the signed bytes (SPEC §6.1, RFC 8785: ECMAScript Number::toString).
+// Each value sits where an SDK used to differ: 1e-5 (Python wrote 1e-05),
+// -1e-7 (Rust wrote -0.0000001), -0 (Go wrote -0), 2.5e-7, 1e21 (Python and
+// Rust wrote the integer digits), and 1608882928643910.25, which lies exactly
+// between two 17-digit strings that both round-trip: RFC 8785 takes the one
+// ending in an even digit, ...910.2, where Rust's shortest printer gave .3. Every SDK must
+// rebuild byte-identical delegation_sign_bytes and accept the bundle.
+func genConstraintCanonicalNumbers() *fixture {
+	human := newEntity("human_root", 0x01)
+	agent := newEntity("agent", 0x02)
+	constraints := []ratify.Constraint{
+		{Type: ratify.ConstraintGeoCircle, Lat: 0.00001, Lon: -0.0000001, RadiusM: 1608882928643910.25},
+		{Type: ratify.ConstraintGeoBBox, MinLat: math.Copysign(0, -1), MaxLat: 0.00001, MinLon: -0.0000001, MaxLon: 0.00000025},
+		{Type: ratify.ConstraintMaxAmount, MaxAmount: 1e21, Currency: "USD"},
+	}
+	cert := buildCertWithConstraints("00000000-0000-0000-0000-000000000083", human, agent,
+		[]string{ratify.ScopeTransactPurchase}, constraints, fixtureIssuedAt, fixtureExpiresAt)
+	name := "constraint_canonical_numbers"
+	bundle := buildBundle(agent, []ratify.DelegationCert{cert}, deterministicChallenge(name), fixtureNow)
+	ctx := ratify.VerifierContext{CurrentLat: 0, CurrentLon: 0, HasLocation: true,
+		RequestedAmount: 1, RequestedCurrency: "USD", HasAmount: true}
+	fx := buildConstraintFixture(name,
+		"Constraint floats that SDKs used to canonicalize differently (1e-5, -1e-7, -0, 2.5e-7, 1e21, and a value halfway between two shortest digit strings). "+
+			"Every SDK must rebuild the same signed bytes (RFC 8785 number form) and accept.",
+		[]entity{human, agent}, []ratify.DelegationCert{cert}, &bundle,
+		ratify.VerifyOptions{RequiredScope: ratify.ScopeTransactPurchase, Now: unixTime(fixtureNow), Context: ctx},
+		&verifierContextInput{CurrentLat: f64(0), CurrentLon: f64(0), RequestedAmount: f64(1), RequestedCurrency: "USD"})
+	if !fx.Expected.VerifyResult.Valid {
+		panic(name + ": reference verifier must accept: " + fx.Expected.VerifyResult.ErrorReason)
+	}
+	return fx
 }

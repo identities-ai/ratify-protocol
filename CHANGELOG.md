@@ -21,6 +21,22 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   twelve new shared vectors. SPEC §5.16 states the rule. Integrations that
   pass a negative amount (for example a refund) to `max_amount` now get
   `constraint_denied`. The v2 typed constraints are not affected.
+- **Cross-SDK agreement (v1):** constraint floats are now written in the
+  RFC 8785 number form (SPEC §6.1) by every SDK. Python wrote `1e-05` where
+  Go and TypeScript write `0.00001`, Rust wrote `0.0000001` where they write
+  `1e-7`, Python and Rust wrote `1e+21` as 22 digits, Rust could pick the
+  wrong final digit for a value exactly between two shortest digit strings,
+  and Go wrote negative zero as `-0`. A cert carrying such a value failed
+  signature checks in the other SDKs; certs that verified before still
+  verify. Python's wire decoder now refuses the non-JSON literals `NaN` and
+  `Infinity`, and a cert it cannot serialize fails the signature check
+  instead of raising. One shared vector pins the signed bytes.
+- **Cross-SDK agreement (v1):** `time_window` start and end must be exactly
+  two ASCII digits, a colon and two ASCII digits. Python accepted `+9:00`
+  and full-width digits, Rust accepted `+9:00`, TypeScript accepted ` 9:00`
+  and `9.:00`, and Go read `1/:00` as 09:00. Go now also reports a bad time
+  as `bad start time: <value>` and checks the zone after the times, as the
+  other SDKs do. Five shared vectors pin the malformed spellings.
 - SPEC-v2 now states what post-quantum assurance covers beyond signed
   objects. New §7.16 (post-quantum interface authentication) defines three
   ways to authenticate the interfaces a verdict and its release depend on

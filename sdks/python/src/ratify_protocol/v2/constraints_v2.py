@@ -127,9 +127,11 @@ class ConstraintContextV2:
     ``requested_amount_micros`` uses the 10^-6 major-unit scale of
     ``max_amount_micros``. Resource inputs are compared byte for byte after
     the caller applies every decoding and normalization step. Extension maps
-    feed registered extension evaluator profiles (SPEC-v2 §5.2)."""
+    feed registered extension evaluator profiles (SPEC-v2 §5.2). With
+    ``has_amount`` the amount and currency are both required; an absent
+    (``None``) amount is ``configuration_invalid``, never read as 0."""
 
-    requested_amount_micros: int = 0
+    requested_amount_micros: Optional[int] = None
     requested_currency: str = ""
     has_amount: bool = False
     requested_resource_id: str = ""

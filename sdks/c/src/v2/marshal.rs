@@ -452,11 +452,21 @@ pub(crate) fn constraint_context(v: &Value) -> AbiResult<ConstraintContextV2> {
             );
         }
     }
+    let has_amount = o.bool("has_amount")?;
+    // SPEC-v2 §5.2: the amount and currency are supplied together. An absent
+    // amount is never read as 0, which would pass a max_amount limit.
+    if has_amount && !o.has("requested_amount_micros") {
+        return Err(V2Error::new(
+            V2ErrorClass::ConfigurationInvalid,
+            "v2 request amount and currency must be supplied together with has_amount",
+        )
+        .into());
+    }
     Ok(ConstraintContextV2 {
         has_resource: o.bool("has_resource")?,
         requested_resource_id: o.str("requested_resource_id")?,
         requested_path: o.str("requested_path")?,
-        has_amount: o.bool("has_amount")?,
+        has_amount,
         requested_amount_micros: o.i64("requested_amount_micros")?,
         requested_currency: o.str("requested_currency")?,
         extension_counts: counts,

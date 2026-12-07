@@ -369,6 +369,11 @@ export function validateV2RequestContext(c: ConstraintContextV2): void {
   const amount = c.requestedAmountMicros ?? 0;
   const currency = c.requestedCurrency ?? "";
   if (c.hasAmount) {
+    // The amount and currency are supplied together (SPEC-v2 §5.2): an absent
+    // amount is never read as 0.
+    if (c.requestedAmountMicros === undefined || c.requestedAmountMicros === null) {
+      throw v2Errorf("configuration_invalid", "v2 request amount and currency must be supplied together with has_amount");
+    }
     if (!Number.isSafeInteger(amount) || amount < 0 || amount > MAX_SAFE_INTEGER_V2 || !validISO4217AlphaV2(currency)) {
       throw v2Errorf("configuration_invalid", `v2 request amount must be 0..${MAX_SAFE_INTEGER_V2} micro-units with a three-letter A-Z currency`);
     }

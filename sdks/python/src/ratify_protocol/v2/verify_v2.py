@@ -391,14 +391,17 @@ def _validate_v2_request_context(c) -> None:
     invalid = V2ErrorClass.CONFIGURATION_INVALID
     if not isinstance(c, ConstraintContextV2):
         raise V2Error(invalid, "v2 request context has the wrong type")
-    if not isinstance(c.has_amount, bool) or not isinstance(c.has_resource, bool) or not is_int(c.requested_amount_micros):
+    if not isinstance(c.has_amount, bool) or not isinstance(c.has_resource, bool) or not (
+            c.requested_amount_micros is None or is_int(c.requested_amount_micros)):
         raise V2Error(invalid, "v2 request context has a field of the wrong type")
     if not isinstance(c.requested_currency, str) or not isinstance(c.requested_resource_id, str) or not isinstance(c.requested_path, str):
         raise V2Error(invalid, "v2 request context has a field of the wrong type")
     if c.has_amount:
+        if c.requested_amount_micros is None:
+            raise V2Error(invalid, "v2 request amount and currency must be supplied together with has_amount")
         if c.requested_amount_micros < 0 or c.requested_amount_micros > MAX_SAFE_INTEGER or not valid_iso4217_alpha_v2(c.requested_currency):
             raise V2Error(invalid, f"v2 request amount must be 0..{MAX_SAFE_INTEGER} micro-units with a three-letter A-Z currency")
-    elif c.requested_amount_micros != 0 or c.requested_currency != "":
+    elif (c.requested_amount_micros is not None and c.requested_amount_micros != 0) or c.requested_currency != "":
         raise V2Error(invalid, "v2 request amount and currency must be supplied together with has_amount")
     if c.has_resource:
         if (not _utf8_ok(c.requested_resource_id) or not _utf8_ok(c.requested_path)

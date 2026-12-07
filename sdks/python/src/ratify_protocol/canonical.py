@@ -16,6 +16,9 @@ Rules:
 from __future__ import annotations
 
 import base64
+import decimal
+import math
+import numbers
 from dataclasses import is_dataclass, fields
 from typing import Any
 
@@ -37,6 +40,23 @@ class _JsonNull:
 
 
 JSON_NULL = _JsonNull()
+
+
+
+def to_binary64(x: Any) -> float | None:
+    """The binary64 value the other SDKs would hold for a Python number:
+    int, float, Decimal and Fraction convert exactly as float() rounds them;
+    a value too large becomes infinity and a signaling NaN becomes NaN, so
+    callers refuse them instead of raising. bool and non-numbers (str, None)
+    return None: they are not numbers, though float() would accept some."""
+    if isinstance(x, bool) or not isinstance(x, (numbers.Real, decimal.Decimal)):
+        return None
+    try:
+        return float(x)
+    except OverflowError:
+        return -math.inf if x < 0 else math.inf
+    except (ValueError, decimal.InvalidOperation):  # Decimal("sNaN")
+        return math.nan
 
 
 def wrap_json_nulls(v: Any) -> Any:
@@ -69,6 +89,60 @@ def canonical_json(value: Any) -> bytes:
     return text.encode("utf-8")
 
 
+def _encode_float(v: float) -> str:
+    """RFC 8785 number form (SPEC §6.1): ECMAScript Number::toString of the
+    shortest round-trip digits, the form Go and TypeScript produce. repr()
+    differs from it: repr(1e-05) is '1e-05' where the canonical form is
+    '0.00001', so a cert carrying such a constraint value failed signature
+    checks in the other SDKs. Negative zero is written as 0."""
+    if math.isnan(v) or math.isinf(v):
+        raise ValueError("canonical JSON: non-finite number")
+    if v == 0:
+        return "0"
+    sign = "-" if v < 0 else ""
+    # repr() gives the shortest digits that round-trip (with ECMAScript's
+    # tie-breaking), as "123.456", "1e-05" or "1.5e+300". Read the digits
+    # and exponent from that string directly: decimal arithmetic would
+    # depend on the caller's decimal context.
+    r = repr(abs(v))
+    mantissa, _, exp_part = r.partition("e")
+    exp10 = int(exp_part) if exp_part else 0
+    int_part, _, frac_part = mantissa.partition(".")
+    raw = int_part + frac_part
+    exp10 -= len(frac_part)  # value = int(raw) x 10^exp10
+    stripped = raw.lstrip("0")
+    digits = stripped.rstrip("0")
+    exp10 += len(stripped) - len(digits)
+    k = len(digits)
+    n = exp10 + k  # value = 0.<digits> x 10^n
+    if k <= n <= 21:
+        out = digits + "0" * (n - k)
+    elif 0 < n <= 21:
+        out = digits[:n] + "." + digits[n:]
+    elif -6 < n <= 0:
+        out = "0." + "0" * (-n) + digits
+    else:
+        e = n - 1
+        mantissa = digits[0] + ("." + digits[1:] if k > 1 else "")
+        out = mantissa + "e" + ("+" if e >= 0 else "-") + str(abs(e))
+    return sign + out
+
+
+_MAX_SAFE_INTEGER = 2**53 - 1
+
+
+def _check_safe_integer(token: str) -> str:
+    """Canonical JSON may not carry an integer token beyond 2^53-1 (SPEC
+    §6.2). A whole-number float from 2^53 up to 1e21 is written as such a
+    token, so it is refused here as Go refuses it; 1e21 and above use an
+    exponent and pass."""
+    if not any(c in token for c in ".eE") and abs(int(token)) > _MAX_SAFE_INTEGER:
+        raise ValueError(
+            f"canonical JSON: integer {token} outside the safe-integer range [-(2^53-1), 2^53-1]"
+        )
+    return token
+
+
 def _encode(v: Any) -> str:
     if v is None or isinstance(v, _JsonNull):
         return "null"
@@ -77,12 +151,19 @@ def _encode(v: Any) -> str:
     if v is False:
         return "false"
     if isinstance(v, int) and not isinstance(v, bool):
+        if abs(v) > _MAX_SAFE_INTEGER:
+            # str() itself refuses ints past Python's digit limit; report
+            # those through the same canonical error.
+            try:
+                token = str(v)
+            except ValueError:
+                token = "with more digits than Python converts to text"
+            raise ValueError(
+                f"canonical JSON: integer {token} outside the safe-integer range [-(2^53-1), 2^53-1]"
+            )
         return str(v)
     if isinstance(v, float):
-        # Shouldn't appear in v1 signable objects; fall back to repr-like
-        if v.is_integer():
-            return str(int(v))
-        return repr(v)
+        return _check_safe_integer(_encode_float(v))
     if isinstance(v, str):
         return _encode_string(v)
     if isinstance(v, (bytes, bytearray)):
@@ -186,3 +267,20 @@ def hex_encode(data: bytes) -> str:
 def hex_decode(s: str) -> bytes:
     """Lower- or upper-case hex."""
     return bytes.fromhex(s)
+
+
+def canonical_int(v: Any) -> Any:
+    """An integer field of a signed object (a Go int64 field). A float field
+    may carry 1e21, written 1e+21, but an integer field has no such form,
+    and a fraction is no integer at all, so both raise ValueError (SPEC
+    6.2). Python ints pass through; canonical_json checks their range."""
+    if isinstance(v, int) and not isinstance(v, bool):
+        return v
+    if isinstance(v, float) and math.isfinite(v) and v.is_integer():
+        if abs(v) <= _MAX_SAFE_INTEGER:
+            return v
+        raise ValueError(
+            f"canonical JSON: integer {canonical_json(v).decode()} outside the "
+            "safe-integer range [-(2^53-1), 2^53-1]"
+        )
+    raise ValueError(f"canonical JSON: expected an integer, got {v!r}")

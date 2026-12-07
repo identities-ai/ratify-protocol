@@ -62,6 +62,18 @@ pub fn check_json_nesting_depth(data: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+/// Go's wire check: every integer token in the document, in any field,
+/// must lie within the safe-integer range (SPEC §6.2). Serde reads a float
+/// field spelled `10000000000000000` as 1e16, losing the spelling, so the
+/// raw text is scanned before parsing.
+pub fn check_wire_integer_domain(data: &[u8]) -> Result<(), String> {
+    match core::str::from_utf8(data) {
+        Ok(text) => crate::canonical::check_integer_domain(text)
+            .map_err(|e| e.replacen("canonical JSON: ", "wire: ", 1)),
+        Err(_) => Err("wire: invalid UTF-8".to_string()),
+    }
+}
+
 /// Enforce the per-cert count and length limits of SPEC §5.1 during decode.
 /// Does NOT enforce issuance hygiene (`validate_resource_constraints`) —
 /// decoders accept what issuance rejects; verification fails unsatisfiable
@@ -215,6 +227,8 @@ pub fn encode_verification_receipt(r: &VerificationReceipt) -> Result<Vec<u8>, S
     out.push_str(sep);
     out.push_str("\"version\":"); out.push_str(&r.version.to_string());
     out.push('}');
+    // As Go's CanonicalJSON: no integer beyond 2^53-1 is emitted.
+    crate::canonical::check_integer_domain(&out)?;
     Ok(out.into_bytes())
 }
 
@@ -227,6 +241,7 @@ pub fn encode_verification_receipt(r: &VerificationReceipt) -> Result<Vec<u8>, S
 #[cfg(feature = "std")]
 pub fn decode_delegation_cert(data: &[u8]) -> Result<DelegationCert, String> {
     check_json_nesting_depth(data)?;
+    check_wire_integer_domain(data)?;
     let cert: DelegationCert =
         serde_json::from_slice(data).map_err(|e| format!("wire: {}", e))?;
     check_cert_bounds(&cert)?;
@@ -247,6 +262,7 @@ pub fn decode_proof_bundle(data: &[u8]) -> Result<crate::types::ProofBundle, Str
         ));
     }
     check_json_nesting_depth(data)?;
+    check_wire_integer_domain(data)?;
     let bundle: crate::types::ProofBundle =
         serde_json::from_slice(data).map_err(|e| format!("wire: {}", e))?;
     // Chain depth is NOT enforced here: it is a verify-time semantic ceiling
@@ -294,6 +310,7 @@ struct VerificationReceiptWire {
 #[cfg(feature = "std")]
 pub fn decode_verification_receipt(data: &[u8]) -> Result<VerificationReceipt, String> {
     check_json_nesting_depth(data)?;
+    check_wire_integer_domain(data)?;
     let w: VerificationReceiptWire =
         serde_json::from_slice(data).map_err(|e| format!("wire: {}", e))?;
     let r = VerificationReceipt {

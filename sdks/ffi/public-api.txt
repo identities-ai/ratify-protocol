@@ -8,9 +8,11 @@ pub const ratify_protocol::canonical::wire_int::MAX_SAFE_INTEGER: i64
 pub fn ratify_protocol::canonical::wire_int::deserialize<'de, D>(D) -> core::result::Result<i64, <D as serde_core::de::Deserializer>::Error> where D: serde_core::de::Deserializer<'de>
 pub fn ratify_protocol::canonical::wire_int::in_domain(i64) -> bool
 pub fn ratify_protocol::canonical::wire_int::serialize<S>(&i64, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error> where S: serde_core::ser::Serializer
+pub const ratify_protocol::canonical::MAX_SAFE_INTEGER: i64
 pub fn ratify_protocol::canonical::base64_std_decode(&str) -> core::result::Result<alloc::vec::Vec<u8>, base64::decode::DecodeError>
 pub fn ratify_protocol::canonical::base64_std_encode(&[u8]) -> alloc::string::String
-pub fn ratify_protocol::canonical::canonical_json(&serde_json::value::Value) -> alloc::vec::Vec<u8>
+pub fn ratify_protocol::canonical::canonical_json(&serde_json::value::Value) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub fn ratify_protocol::canonical::check_integer_domain(&str) -> core::result::Result<(), alloc::string::String>
 pub fn ratify_protocol::canonical::encode_bool(bool, &mut alloc::string::String)
 pub fn ratify_protocol::canonical::encode_bytes_b64(&[u8], &mut alloc::string::String)
 pub fn ratify_protocol::canonical::encode_constraint(&ratify_protocol::types::Constraint, &mut alloc::string::String)
@@ -25,6 +27,7 @@ pub fn ratify_protocol::canonical::encode_params_value(&ratify_protocol::types::
 pub fn ratify_protocol::canonical::encode_points_array(&[[f64; 2]], &mut alloc::string::String)
 pub fn ratify_protocol::canonical::encode_str(&str, &mut alloc::string::String)
 pub fn ratify_protocol::canonical::encode_str_array(&[alloc::string::String], &mut alloc::string::String)
+pub fn ratify_protocol::canonical::es_number(f64) -> alloc::string::String
 pub fn ratify_protocol::canonical::hex_decode(&str) -> core::result::Result<alloc::vec::Vec<u8>, hex::error::FromHexError>
 pub fn ratify_protocol::canonical::hex_encode(&[u8]) -> alloc::string::String
 pub mod ratify_protocol::challenge_store
@@ -47,11 +50,11 @@ pub fn &T::validate(&self, &[u8], &[u8], i64) -> core::result::Result<(), alloc:
 pub mod ratify_protocol::constraints
 pub fn ratify_protocol::constraints::evaluate_constraints<'a>(&ratify_protocol::types::DelegationCert, &ratify_protocol::types::VerifierContext<'_>, i64, core::option::Option<&alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::boxed::Box<(dyn ratify_protocol::types::ConstraintEvaluator + 'a)>>>) -> core::result::Result<(), alloc::string::String>
 pub mod ratify_protocol::crypto
-pub fn ratify_protocol::crypto::chain_hash(&[ratify_protocol::types::DelegationCert]) -> alloc::vec::Vec<u8>
+pub fn ratify_protocol::crypto::chain_hash(&[ratify_protocol::types::DelegationCert]) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn ratify_protocol::crypto::challenge_sign_bytes(&[u8], i64) -> alloc::vec::Vec<u8>
 pub fn ratify_protocol::crypto::challenge_sign_bytes_with_session_context(&[u8], i64, &[u8]) -> alloc::vec::Vec<u8>
 pub fn ratify_protocol::crypto::challenge_sign_bytes_with_stream(&[u8], i64, &[u8], &[u8], i64) -> alloc::vec::Vec<u8>
-pub fn ratify_protocol::crypto::delegation_sign_bytes(&ratify_protocol::types::DelegationCert) -> alloc::vec::Vec<u8>
+pub fn ratify_protocol::crypto::delegation_sign_bytes(&ratify_protocol::types::DelegationCert) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn ratify_protocol::crypto::derive_id(&ratify_protocol::types::HybridPublicKey) -> alloc::string::String
 pub fn ratify_protocol::crypto::generate_agent(&str, &str) -> core::result::Result<(ratify_protocol::types::AgentIdentity, ratify_protocol::types::HybridPrivateKey), alloc::string::String>
 pub fn ratify_protocol::crypto::generate_challenge() -> alloc::vec::Vec<u8>
@@ -59,21 +62,21 @@ pub fn ratify_protocol::crypto::generate_human_root() -> (ratify_protocol::types
 pub fn ratify_protocol::crypto::generate_hybrid_keypair() -> (ratify_protocol::types::HybridPublicKey, ratify_protocol::types::HybridPrivateKey)
 pub fn ratify_protocol::crypto::hybrid_keypair_from_seeds(&[u8; 32], &[u8; 32]) -> (ratify_protocol::types::HybridPublicKey, ratify_protocol::types::HybridPrivateKey)
 pub fn ratify_protocol::crypto::issue_delegation(&mut ratify_protocol::types::DelegationCert, &ratify_protocol::types::HybridPrivateKey) -> core::result::Result<(), alloc::string::String>
-pub fn ratify_protocol::crypto::issue_key_rotation_statement(&mut ratify_protocol::types::KeyRotationStatement, &ratify_protocol::types::HybridPrivateKey, &ratify_protocol::types::HybridPrivateKey)
-pub fn ratify_protocol::crypto::issue_revocation_list(&mut ratify_protocol::types::RevocationList, &ratify_protocol::types::HybridPrivateKey)
-pub fn ratify_protocol::crypto::issue_revocation_push(&mut ratify_protocol::types::RevocationPush, &ratify_protocol::types::HybridPrivateKey)
+pub fn ratify_protocol::crypto::issue_key_rotation_statement(&mut ratify_protocol::types::KeyRotationStatement, &ratify_protocol::types::HybridPrivateKey, &ratify_protocol::types::HybridPrivateKey) -> core::result::Result<(), alloc::string::String>
+pub fn ratify_protocol::crypto::issue_revocation_list(&mut ratify_protocol::types::RevocationList, &ratify_protocol::types::HybridPrivateKey) -> core::result::Result<(), alloc::string::String>
+pub fn ratify_protocol::crypto::issue_revocation_push(&mut ratify_protocol::types::RevocationPush, &ratify_protocol::types::HybridPrivateKey) -> core::result::Result<(), alloc::string::String>
 pub fn ratify_protocol::crypto::issue_session_token(&ratify_protocol::types::ProofBundle, &ratify_protocol::types::VerifyResult, &str, i64, i64, &[u8]) -> core::result::Result<ratify_protocol::types::SessionToken, alloc::string::String>
-pub fn ratify_protocol::crypto::issue_witness_entry(&mut ratify_protocol::types::WitnessEntry, &ratify_protocol::types::HybridPrivateKey)
-pub fn ratify_protocol::crypto::key_rotation_sign_bytes(&ratify_protocol::types::KeyRotationStatement) -> alloc::vec::Vec<u8>
-pub fn ratify_protocol::crypto::revocation_push_sign_bytes(&ratify_protocol::types::RevocationPush) -> alloc::vec::Vec<u8>
-pub fn ratify_protocol::crypto::revocation_sign_bytes(&ratify_protocol::types::RevocationList) -> alloc::vec::Vec<u8>
-pub fn ratify_protocol::crypto::session_token_sign_bytes(&ratify_protocol::types::SessionToken) -> alloc::vec::Vec<u8>
+pub fn ratify_protocol::crypto::issue_witness_entry(&mut ratify_protocol::types::WitnessEntry, &ratify_protocol::types::HybridPrivateKey) -> core::result::Result<(), alloc::string::String>
+pub fn ratify_protocol::crypto::key_rotation_sign_bytes(&ratify_protocol::types::KeyRotationStatement) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub fn ratify_protocol::crypto::revocation_push_sign_bytes(&ratify_protocol::types::RevocationPush) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub fn ratify_protocol::crypto::revocation_sign_bytes(&ratify_protocol::types::RevocationList) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub fn ratify_protocol::crypto::session_token_sign_bytes(&ratify_protocol::types::SessionToken) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn ratify_protocol::crypto::sign_both(&[u8], &ratify_protocol::types::HybridPrivateKey) -> ratify_protocol::types::HybridSignature
 pub fn ratify_protocol::crypto::sign_challenge(&[u8], i64, &ratify_protocol::types::HybridPrivateKey) -> ratify_protocol::types::HybridSignature
 pub fn ratify_protocol::crypto::sign_challenge_with_session_context(&[u8], i64, &[u8], &ratify_protocol::types::HybridPrivateKey) -> ratify_protocol::types::HybridSignature
 pub fn ratify_protocol::crypto::sign_challenge_with_stream(&[u8], i64, &[u8], &[u8], i64, &ratify_protocol::types::HybridPrivateKey) -> ratify_protocol::types::HybridSignature
-pub fn ratify_protocol::crypto::sign_transaction_receipt_party(&ratify_protocol::types::TransactionReceipt, &str, &ratify_protocol::types::HybridPrivateKey) -> ratify_protocol::types::ReceiptPartySignature
-pub fn ratify_protocol::crypto::transaction_receipt_sign_bytes(&ratify_protocol::types::TransactionReceipt) -> alloc::vec::Vec<u8>
+pub fn ratify_protocol::crypto::sign_transaction_receipt_party(&ratify_protocol::types::TransactionReceipt, &str, &ratify_protocol::types::HybridPrivateKey) -> core::result::Result<ratify_protocol::types::ReceiptPartySignature, alloc::string::String>
+pub fn ratify_protocol::crypto::transaction_receipt_sign_bytes(&ratify_protocol::types::TransactionReceipt) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn ratify_protocol::crypto::verify_both(&[u8], &ratify_protocol::types::HybridSignature, &ratify_protocol::types::HybridPublicKey) -> core::result::Result<(), alloc::string::String>
 pub fn ratify_protocol::crypto::verify_challenge_signature(&[u8], i64, &ratify_protocol::types::HybridSignature, &ratify_protocol::types::HybridPublicKey) -> core::result::Result<(), alloc::string::String>
 pub fn ratify_protocol::crypto::verify_challenge_signature_with_session_context(&[u8], i64, &[u8], &ratify_protocol::types::HybridSignature, &ratify_protocol::types::HybridPublicKey) -> core::result::Result<(), alloc::string::String>
@@ -86,7 +89,7 @@ pub fn ratify_protocol::crypto::verify_revocation_push(&ratify_protocol::types::
 pub fn ratify_protocol::crypto::verify_session_token(&ratify_protocol::types::SessionToken, &[u8], i64) -> bool
 pub fn ratify_protocol::crypto::verify_session_token_e(&ratify_protocol::types::SessionToken, &[u8], i64) -> core::result::Result<(), alloc::string::String>
 pub fn ratify_protocol::crypto::verify_witness_entry(&ratify_protocol::types::WitnessEntry, &ratify_protocol::types::HybridPublicKey) -> bool
-pub fn ratify_protocol::crypto::witness_entry_sign_bytes(&ratify_protocol::types::WitnessEntry) -> alloc::vec::Vec<u8>
+pub fn ratify_protocol::crypto::witness_entry_sign_bytes(&ratify_protocol::types::WitnessEntry) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub mod ratify_protocol::crypto_v2
 pub fn ratify_protocol::crypto_v2::delegation_signature_message_v2(&[u8]) -> alloc::vec::Vec<u8>
 pub fn ratify_protocol::crypto_v2::derive_key_id_v2(&ratify_protocol::types::HybridPublicKey) -> core::result::Result<alloc::string::String, alloc::string::String>
@@ -4279,6 +4282,7 @@ pub mod ratify_protocol::wire
 pub fn ratify_protocol::wire::check_cert_bounds(&ratify_protocol::types::DelegationCert) -> core::result::Result<(), alloc::string::String>
 pub fn ratify_protocol::wire::check_json_nesting_depth(&[u8]) -> core::result::Result<(), alloc::string::String>
 pub fn ratify_protocol::wire::check_receipt_structure(&ratify_protocol::types::VerificationReceipt) -> core::result::Result<(), alloc::string::String>
+pub fn ratify_protocol::wire::check_wire_integer_domain(&[u8]) -> core::result::Result<(), alloc::string::String>
 pub fn ratify_protocol::wire::decode_delegation_cert(&[u8]) -> core::result::Result<ratify_protocol::types::DelegationCert, alloc::string::String>
 pub fn ratify_protocol::wire::decode_proof_bundle(&[u8]) -> core::result::Result<ratify_protocol::types::ProofBundle, alloc::string::String>
 pub fn ratify_protocol::wire::decode_verification_receipt(&[u8]) -> core::result::Result<ratify_protocol::types::VerificationReceipt, alloc::string::String>
@@ -4733,19 +4737,20 @@ pub fn ratify_protocol::base64_std_encode(&[u8]) -> alloc::string::String
 pub fn ratify_protocol::build_session_context(&ratify_protocol::operation_context::SessionContextInputs) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn ratify_protocol::build_session_context_v2(&ratify_protocol::v2::SessionContextV2Inputs) -> ratify_protocol::v2::V2Result<alloc::vec::Vec<u8>>
 pub fn ratify_protocol::bundle_hash(&ratify_protocol::types::ProofBundle) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
-pub fn ratify_protocol::canonical_json(&serde_json::value::Value) -> alloc::vec::Vec<u8>
-pub fn ratify_protocol::chain_hash(&[ratify_protocol::types::DelegationCert]) -> alloc::vec::Vec<u8>
+pub fn ratify_protocol::canonical_json(&serde_json::value::Value) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub fn ratify_protocol::chain_hash(&[ratify_protocol::types::DelegationCert]) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn ratify_protocol::challenge_claim_digest_v2(&[u8]) -> ratify_protocol::v2::V2Result<alloc::vec::Vec<u8>>
 pub fn ratify_protocol::challenge_sign_bytes(&[u8], i64) -> alloc::vec::Vec<u8>
 pub fn ratify_protocol::challenge_sign_bytes_with_session_context(&[u8], i64, &[u8]) -> alloc::vec::Vec<u8>
 pub fn ratify_protocol::challenge_sign_bytes_with_stream(&[u8], i64, &[u8], &[u8], i64) -> alloc::vec::Vec<u8>
 pub fn ratify_protocol::check_json_nesting_depth(&[u8]) -> core::result::Result<(), alloc::string::String>
 pub fn ratify_protocol::check_receipt_structure(&ratify_protocol::types::VerificationReceipt) -> core::result::Result<(), alloc::string::String>
+pub fn ratify_protocol::check_wire_integer_domain(&[u8]) -> core::result::Result<(), alloc::string::String>
 pub fn ratify_protocol::decode_delegation_cert(&[u8]) -> core::result::Result<ratify_protocol::types::DelegationCert, alloc::string::String>
 pub fn ratify_protocol::decode_payload_digest_v2(core::option::Option<&str>) -> ratify_protocol::v2::V2Result<core::option::Option<alloc::vec::Vec<u8>>>
 pub fn ratify_protocol::decode_proof_bundle(&[u8]) -> core::result::Result<ratify_protocol::types::ProofBundle, alloc::string::String>
 pub fn ratify_protocol::decode_verification_receipt(&[u8]) -> core::result::Result<ratify_protocol::types::VerificationReceipt, alloc::string::String>
-pub fn ratify_protocol::delegation_sign_bytes(&ratify_protocol::types::DelegationCert) -> alloc::vec::Vec<u8>
+pub fn ratify_protocol::delegation_sign_bytes(&ratify_protocol::types::DelegationCert) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn ratify_protocol::delegation_signature_message_v2(&[u8]) -> alloc::vec::Vec<u8>
 pub fn ratify_protocol::derive_id(&ratify_protocol::types::HybridPublicKey) -> alloc::string::String
 pub fn ratify_protocol::derive_key_id_v2(&ratify_protocol::types::HybridPublicKey) -> core::result::Result<alloc::string::String, alloc::string::String>
@@ -4763,14 +4768,14 @@ pub fn ratify_protocol::intersect_scopes(&[&[alloc::string::String]]) -> alloc::
 pub fn ratify_protocol::is_canonical_constraint_type(&str) -> bool
 pub fn ratify_protocol::is_sensitive(&str) -> bool
 pub fn ratify_protocol::issue_delegation(&mut ratify_protocol::types::DelegationCert, &ratify_protocol::types::HybridPrivateKey) -> core::result::Result<(), alloc::string::String>
-pub fn ratify_protocol::issue_key_rotation_statement(&mut ratify_protocol::types::KeyRotationStatement, &ratify_protocol::types::HybridPrivateKey, &ratify_protocol::types::HybridPrivateKey)
+pub fn ratify_protocol::issue_key_rotation_statement(&mut ratify_protocol::types::KeyRotationStatement, &ratify_protocol::types::HybridPrivateKey, &ratify_protocol::types::HybridPrivateKey) -> core::result::Result<(), alloc::string::String>
 pub fn ratify_protocol::issue_policy_verdict(&str, &str, &str, bool, &[u8], i64, i64, &[u8]) -> core::result::Result<ratify_protocol::types::PolicyVerdict, alloc::string::String>
-pub fn ratify_protocol::issue_revocation_list(&mut ratify_protocol::types::RevocationList, &ratify_protocol::types::HybridPrivateKey)
-pub fn ratify_protocol::issue_revocation_push(&mut ratify_protocol::types::RevocationPush, &ratify_protocol::types::HybridPrivateKey)
+pub fn ratify_protocol::issue_revocation_list(&mut ratify_protocol::types::RevocationList, &ratify_protocol::types::HybridPrivateKey) -> core::result::Result<(), alloc::string::String>
+pub fn ratify_protocol::issue_revocation_push(&mut ratify_protocol::types::RevocationPush, &ratify_protocol::types::HybridPrivateKey) -> core::result::Result<(), alloc::string::String>
 pub fn ratify_protocol::issue_session_token(&ratify_protocol::types::ProofBundle, &ratify_protocol::types::VerifyResult, &str, i64, i64, &[u8]) -> core::result::Result<ratify_protocol::types::SessionToken, alloc::string::String>
 pub fn ratify_protocol::issue_verification_receipt(&ratify_protocol::types::ProofBundle, &ratify_protocol::types::VerifyResult, &str, &ratify_protocol::types::HybridPublicKey, &ratify_protocol::types::HybridPrivateKey, core::option::Option<&[u8]>, i64) -> core::result::Result<ratify_protocol::types::VerificationReceipt, alloc::string::String>
-pub fn ratify_protocol::issue_witness_entry(&mut ratify_protocol::types::WitnessEntry, &ratify_protocol::types::HybridPrivateKey)
-pub fn ratify_protocol::key_rotation_sign_bytes(&ratify_protocol::types::KeyRotationStatement) -> alloc::vec::Vec<u8>
+pub fn ratify_protocol::issue_witness_entry(&mut ratify_protocol::types::WitnessEntry, &ratify_protocol::types::HybridPrivateKey) -> core::result::Result<(), alloc::string::String>
+pub fn ratify_protocol::key_rotation_sign_bytes(&ratify_protocol::types::KeyRotationStatement) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn ratify_protocol::normalize_resource_path(&str) -> core::result::Result<alloc::string::String, alloc::string::String>
 pub fn ratify_protocol::operation_context_bytes(&ratify_protocol::operation_context::OperationContext) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn ratify_protocol::operation_context_hash(&ratify_protocol::operation_context::OperationContext) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
@@ -4781,18 +4786,18 @@ pub fn ratify_protocol::protocol_claim_id_from_digest_v2(&str, i64, &[u8]) -> ra
 pub fn ratify_protocol::protocol_claim_id_v2(&str, i64, &[u8]) -> ratify_protocol::v2::V2Result<alloc::string::String>
 pub fn ratify_protocol::receipt_hash(&ratify_protocol::types::VerificationReceipt) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn ratify_protocol::resource_path_matches(&str, &str) -> bool
-pub fn ratify_protocol::revocation_push_sign_bytes(&ratify_protocol::types::RevocationPush) -> alloc::vec::Vec<u8>
-pub fn ratify_protocol::revocation_sign_bytes(&ratify_protocol::types::RevocationList) -> alloc::vec::Vec<u8>
+pub fn ratify_protocol::revocation_push_sign_bytes(&ratify_protocol::types::RevocationPush) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub fn ratify_protocol::revocation_sign_bytes(&ratify_protocol::types::RevocationList) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn ratify_protocol::scope_wildcards() -> alloc::collections::btree::map::BTreeMap<&'static str, &'static [&'static str]>
 pub fn ratify_protocol::session_context_bytes(&ratify_protocol::operation_context::SessionContextInputs) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn ratify_protocol::session_context_v2_bytes(&ratify_protocol::v2::SessionContextV2Inputs) -> ratify_protocol::v2::V2Result<alloc::vec::Vec<u8>>
-pub fn ratify_protocol::session_token_sign_bytes(&ratify_protocol::types::SessionToken) -> alloc::vec::Vec<u8>
+pub fn ratify_protocol::session_token_sign_bytes(&ratify_protocol::types::SessionToken) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn ratify_protocol::sign_both(&[u8], &ratify_protocol::types::HybridPrivateKey) -> ratify_protocol::types::HybridSignature
 pub fn ratify_protocol::sign_challenge(&[u8], i64, &ratify_protocol::types::HybridPrivateKey) -> ratify_protocol::types::HybridSignature
 pub fn ratify_protocol::sign_challenge_with_session_context(&[u8], i64, &[u8], &ratify_protocol::types::HybridPrivateKey) -> ratify_protocol::types::HybridSignature
 pub fn ratify_protocol::sign_challenge_with_stream(&[u8], i64, &[u8], &[u8], i64, &ratify_protocol::types::HybridPrivateKey) -> ratify_protocol::types::HybridSignature
-pub fn ratify_protocol::sign_transaction_receipt_party(&ratify_protocol::types::TransactionReceipt, &str, &ratify_protocol::types::HybridPrivateKey) -> ratify_protocol::types::ReceiptPartySignature
-pub fn ratify_protocol::transaction_receipt_sign_bytes(&ratify_protocol::types::TransactionReceipt) -> alloc::vec::Vec<u8>
+pub fn ratify_protocol::sign_transaction_receipt_party(&ratify_protocol::types::TransactionReceipt, &str, &ratify_protocol::types::HybridPrivateKey) -> core::result::Result<ratify_protocol::types::ReceiptPartySignature, alloc::string::String>
+pub fn ratify_protocol::transaction_receipt_sign_bytes(&ratify_protocol::types::TransactionReceipt) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn ratify_protocol::validate_constraint_params(&ratify_protocol::types::Constraint) -> core::result::Result<(), alloc::string::String>
 pub fn ratify_protocol::validate_params_value(&ratify_protocol::types::ParamsValue, usize) -> core::result::Result<(), alloc::string::String>
 pub fn ratify_protocol::validate_resource_constraints(&[ratify_protocol::types::Constraint]) -> core::result::Result<(), alloc::string::String>
@@ -4819,5 +4824,5 @@ pub fn ratify_protocol::verify_transaction_receipt(&ratify_protocol::types::Tran
 pub fn ratify_protocol::verify_verification_receipt(&ratify_protocol::types::VerificationReceipt) -> core::result::Result<(), alloc::string::String>
 pub fn ratify_protocol::verify_witness_entry(&ratify_protocol::types::WitnessEntry, &ratify_protocol::types::HybridPublicKey) -> bool
 pub fn ratify_protocol::vocabulary() -> alloc::vec::Vec<&'static str>
-pub fn ratify_protocol::witness_entry_sign_bytes(&ratify_protocol::types::WitnessEntry) -> alloc::vec::Vec<u8>
+pub fn ratify_protocol::witness_entry_sign_bytes(&ratify_protocol::types::WitnessEntry) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub type ratify_protocol::InvocationCounter<'a> = alloc::boxed::Box<(dyn core::ops::function::Fn(&str, i64) -> i64 + 'a)>

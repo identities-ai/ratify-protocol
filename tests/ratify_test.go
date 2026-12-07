@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -599,15 +600,38 @@ type fixtureEd25519Acceptance struct {
 // verifierContextInput. Pointers distinguish "absent" from "zero value" so
 // geo_circle at lat=0/lon=0 is not silently treated as unconfigured.
 type fixtureVerifierContext struct {
-	CurrentLat               *float64 `json:"current_lat,omitempty"`
-	CurrentLon               *float64 `json:"current_lon,omitempty"`
-	CurrentAltM              *float64 `json:"current_alt_m,omitempty"`
-	CurrentSpeedMps          *float64 `json:"current_speed_mps,omitempty"`
-	RequestedAmount          *float64 `json:"requested_amount,omitempty"`
-	RequestedCurrency        string   `json:"requested_currency,omitempty"`
-	InvocationsInWindowCount *int     `json:"invocations_in_window_count,omitempty"`
-	RequestedResourceID      string   `json:"requested_resource_id,omitempty"`
-	RequestedPath            string   `json:"requested_path,omitempty"`
+	CurrentLat               *fixtureFloat `json:"current_lat,omitempty"`
+	CurrentLon               *fixtureFloat `json:"current_lon,omitempty"`
+	CurrentAltM              *fixtureFloat `json:"current_alt_m,omitempty"`
+	CurrentSpeedMps          *fixtureFloat `json:"current_speed_mps,omitempty"`
+	RequestedAmount          *fixtureFloat `json:"requested_amount,omitempty"`
+	RequestedCurrency        string        `json:"requested_currency,omitempty"`
+	InvocationsInWindowCount *int          `json:"invocations_in_window_count,omitempty"`
+	RequestedResourceID      string        `json:"requested_resource_id,omitempty"`
+	RequestedPath            string        `json:"requested_path,omitempty"`
+}
+
+// fixtureFloat reads a context number: a JSON number, or one of the strings
+// "NaN", "Infinity", "-Infinity" that the generator writes for non-finite
+// values (JSON has no literal for them).
+type fixtureFloat float64
+
+func (f *fixtureFloat) UnmarshalJSON(b []byte) error {
+	switch string(b) {
+	case `"NaN"`:
+		*f = fixtureFloat(math.NaN())
+	case `"Infinity"`:
+		*f = fixtureFloat(math.Inf(1))
+	case `"-Infinity"`:
+		*f = fixtureFloat(math.Inf(-1))
+	default:
+		var v float64
+		if err := json.Unmarshal(b, &v); err != nil {
+			return err
+		}
+		*f = fixtureFloat(v)
+	}
+	return nil
 }
 
 type fixtureEntity struct {
@@ -775,6 +799,14 @@ func runVerifyFixture(t *testing.T, fx *fixtureFile) {
 	}
 	for i := range fx.CertChain {
 		gotBytes, err := DelegationSignBytes(&fx.CertChain[i])
+		// An empty expected entry means the cert has no canonical bytes:
+		// building them must fail.
+		if fx.Expected.DelegationSignBytesHex[i] == "" {
+			if err == nil || !strings.Contains(err.Error(), "outside the safe-integer range") {
+				t.Errorf("cert %d: DelegationSignBytes = %v; the fixture expects the safe-integer refusal", i, err)
+			}
+			continue
+		}
 		if err != nil {
 			t.Fatalf("cert %d: DelegationSignBytes: %v", i, err)
 		}
@@ -823,19 +855,19 @@ func runVerifyFixture(t *testing.T, fx *fixtureFile) {
 	// ambiguity — nil means "not supplied," zero means "supplied as zero."
 	if vc := fx.VerifierContext; vc != nil {
 		if vc.CurrentLat != nil && vc.CurrentLon != nil {
-			opts.Context.CurrentLat = *vc.CurrentLat
-			opts.Context.CurrentLon = *vc.CurrentLon
+			opts.Context.CurrentLat = float64(*vc.CurrentLat)
+			opts.Context.CurrentLon = float64(*vc.CurrentLon)
 			opts.Context.HasLocation = true
 		}
 		if vc.CurrentAltM != nil {
-			opts.Context.CurrentAltM = *vc.CurrentAltM
+			opts.Context.CurrentAltM = float64(*vc.CurrentAltM)
 		}
 		if vc.CurrentSpeedMps != nil {
-			opts.Context.CurrentSpeedMps = *vc.CurrentSpeedMps
+			opts.Context.CurrentSpeedMps = float64(*vc.CurrentSpeedMps)
 			opts.Context.HasSpeed = true
 		}
 		if vc.RequestedAmount != nil {
-			opts.Context.RequestedAmount = *vc.RequestedAmount
+			opts.Context.RequestedAmount = float64(*vc.RequestedAmount)
 			opts.Context.RequestedCurrency = vc.RequestedCurrency
 			opts.Context.HasAmount = true
 		}

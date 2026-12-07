@@ -608,16 +608,17 @@ func VerifierContextHash(ctx VerifierContext) ([]byte, error) {
 		HasSpeed:          ctx.HasSpeed,
 		RequestedCurrency: ctx.RequestedCurrency,
 	}
+	// jcsZero: RFC 8785 writes negative zero as 0, as every other SDK does.
 	if ctx.HasLocation {
-		s.CurrentLat = ctx.CurrentLat
-		s.CurrentLon = ctx.CurrentLon
-		s.CurrentAltM = ctx.CurrentAltM
+		s.CurrentLat = jcsZero(ctx.CurrentLat)
+		s.CurrentLon = jcsZero(ctx.CurrentLon)
+		s.CurrentAltM = jcsZero(ctx.CurrentAltM)
 	}
 	if ctx.HasSpeed {
-		s.CurrentSpeedMps = ctx.CurrentSpeedMps
+		s.CurrentSpeedMps = jcsZero(ctx.CurrentSpeedMps)
 	}
 	if ctx.HasAmount {
-		s.RequestedAmount = ctx.RequestedAmount
+		s.RequestedAmount = jcsZero(ctx.RequestedAmount)
 	} else {
 		s.RequestedCurrency = ""
 	}

@@ -117,9 +117,11 @@ function evaluateConstraint(
       if (c.lat === undefined || c.lon === undefined || c.radius_m === undefined) {
         return "malformed geo_circle: lat/lon/radius_m required";
       }
+      if (!allFinite(c.lat, c.lon, c.radius_m)) return nonFiniteParams(c.type);
+      if (!validLocation(ctx.current_lat, ctx.current_lon)) return INVALID_LOCATION;
       const d = haversineMeters(ctx.current_lat, ctx.current_lon, c.lat, c.lon);
-      if (d > c.radius_m) {
-        return `outside allowed radius: ${d.toFixed(1)}m > ${c.radius_m.toFixed(1)}m`;
+      if (!(d <= c.radius_m)) {
+        return `outside allowed radius: ${fmtFixed(d, 1)}m > ${fmtFixed(c.radius_m, 1)}m`;
       }
       return null;
     }
@@ -131,6 +133,8 @@ function evaluateConstraint(
       if (!c.points || c.points.length < 3) {
         return "polygon has fewer than 3 points";
       }
+      if (!c.points.every((p) => allFinite(p[0], p[1]))) return nonFiniteParams(c.type);
+      if (!validLocation(ctx.current_lat, ctx.current_lon)) return INVALID_LOCATION;
       // v1 polygon is defined over equirectangular projection — correct
       // for small regions, incorrect for anti-meridian-crossing shapes.
       // Fail closed rather than silently return wrong answers. SPEC §5.7.2
@@ -156,9 +160,15 @@ function evaluateConstraint(
       ) {
         return "malformed geo_bbox: min/max lat/lon required";
       }
+      if (!allFinite(c.min_lat, c.max_lat, c.min_lon, c.max_lon, c.min_alt_m ?? 0, c.max_alt_m ?? 0)) {
+        return nonFiniteParams(c.type);
+      }
+      if (!validLocation(ctx.current_lat, ctx.current_lon)) return INVALID_LOCATION;
+      // Comparisons are written as "must be inside" so that any value that
+      // slipped past validation (NaN compares false) is denied.
       // Format mirrors Go's %.6f — cross-SDK error_reason parity requires it.
-      if (ctx.current_lat < c.min_lat || ctx.current_lat > c.max_lat) {
-        return `latitude ${ctx.current_lat.toFixed(6)} outside [${c.min_lat.toFixed(6)}, ${c.max_lat.toFixed(6)}]`;
+      if (!(ctx.current_lat >= c.min_lat && ctx.current_lat <= c.max_lat)) {
+        return `latitude ${fmtFixed(ctx.current_lat, 6)} outside [${fmtFixed(c.min_lat, 6)}, ${fmtFixed(c.max_lat, 6)}]`;
       }
       // Anti-meridian-aware longitude check (SPEC §5.7.2).
       //   min_lon <= max_lon → ordinary bbox, lon must be in [min_lon, max_lon]
@@ -166,22 +176,23 @@ function evaluateConstraint(
       //     min_lon=170, max_lon=-170 = "from 170°E through 180 to -170°W")
       //     — inside iff lon >= min_lon OR lon <= max_lon.
       if (c.min_lon <= c.max_lon) {
-        if (ctx.current_lon < c.min_lon || ctx.current_lon > c.max_lon) {
-          return `longitude ${ctx.current_lon.toFixed(6)} outside [${c.min_lon.toFixed(6)}, ${c.max_lon.toFixed(6)}]`;
+        if (!(ctx.current_lon >= c.min_lon && ctx.current_lon <= c.max_lon)) {
+          return `longitude ${fmtFixed(ctx.current_lon, 6)} outside [${fmtFixed(c.min_lon, 6)}, ${fmtFixed(c.max_lon, 6)}]`;
         }
       } else {
-        if (ctx.current_lon < c.min_lon && ctx.current_lon > c.max_lon) {
-          return `longitude ${ctx.current_lon.toFixed(6)} outside wrapped [${c.min_lon.toFixed(6)}, ${c.max_lon.toFixed(6)}]`;
+        if (!(ctx.current_lon >= c.min_lon || ctx.current_lon <= c.max_lon)) {
+          return `longitude ${fmtFixed(ctx.current_lon, 6)} outside wrapped [${fmtFixed(c.min_lon, 6)}, ${fmtFixed(c.max_lon, 6)}]`;
         }
       }
       const hasAlt = (c.min_alt_m ?? 0) !== 0 || (c.max_alt_m ?? 0) !== 0;
       if (hasAlt) {
-        const alt = ctx.current_alt_m ?? Number.NaN;
-        if (Number.isNaN(alt)) {
+        const alt = ctx.current_alt_m;
+        if (alt === undefined) {
           return "constraint_unverifiable: no altitude in context but bbox has altitude bounds";
         }
-        if (alt < (c.min_alt_m ?? 0) || alt > (c.max_alt_m ?? 0)) {
-          return `altitude ${alt.toFixed(1)}m outside [${(c.min_alt_m ?? 0).toFixed(1)}m, ${(c.max_alt_m ?? 0).toFixed(1)}m]`;
+        if (!allFinite(alt)) return INVALID_ALTITUDE;
+        if (!(alt >= (c.min_alt_m ?? 0) && alt <= (c.max_alt_m ?? 0))) {
+          return `altitude ${fmtFixed(alt, 1)}m outside [${fmtFixed((c.min_alt_m ?? 0), 1)}m, ${fmtFixed((c.max_alt_m ?? 0), 1)}m]`;
         }
       }
       return null;
@@ -237,27 +248,31 @@ function evaluateConstraint(
       if (c.max_mps === undefined) {
         return "malformed max_speed_mps: max_mps required";
       }
-      if (ctx.current_speed_mps > c.max_mps) {
-        return `speed ${ctx.current_speed_mps.toFixed(2)}mps exceeds max ${c.max_mps.toFixed(2)}mps`;
+      if (!allFinite(c.max_mps)) return nonFiniteParams(c.type);
+      if (!(allFinite(ctx.current_speed_mps) && ctx.current_speed_mps >= 0)) return INVALID_SPEED;
+      if (!(ctx.current_speed_mps <= c.max_mps)) {
+        return `speed ${fmtFixed(ctx.current_speed_mps, 2)}mps exceeds max ${fmtFixed(c.max_mps, 2)}mps`;
       }
       return null;
     }
 
     case "max_amount": {
-      if (
-        ctx.requested_amount === undefined ||
-        ctx.requested_currency === undefined
-      ) {
+      if (ctx.requested_amount === undefined) {
         return "constraint_unverifiable: no requested amount in context";
+      }
+      if (ctx.requested_currency === undefined || ctx.requested_currency === "") {
+        return "constraint_unverifiable: no requested currency in context";
       }
       if (c.max_amount === undefined || !c.currency) {
         return "malformed max_amount: max_amount/currency required";
       }
+      if (!allFinite(c.max_amount)) return nonFiniteParams(c.type);
+      if (!(allFinite(ctx.requested_amount) && ctx.requested_amount >= 0)) return INVALID_AMOUNT;
       if (ctx.requested_currency !== c.currency) {
         return `currency mismatch: requested "${ctx.requested_currency}", constraint "${c.currency}"`;
       }
-      if (ctx.requested_amount > c.max_amount) {
-        return `amount ${ctx.requested_amount.toFixed(2)} ${ctx.requested_currency} exceeds max ${c.max_amount.toFixed(2)} ${c.currency}`;
+      if (!(ctx.requested_amount <= c.max_amount)) {
+        return `amount ${fmtFixed(ctx.requested_amount, 2)} ${ctx.requested_currency} exceeds max ${fmtFixed(c.max_amount, 2)} ${c.currency}`;
       }
       return null;
     }
@@ -271,8 +286,13 @@ function evaluateConstraint(
       }
       const got = ctx.invocations_in_window(certID, c.window_s);
       // A negative count is not a count: the counter could not answer.
-      // Fail closed rather than read it as "no invocations".
-      if (typeof got !== "number" || Number.isNaN(got) || got < 0) {
+      // Fail closed rather than read it as "no invocations". NaN, infinity
+      // and non-numbers are refused too: NaN compares false against the
+      // limit and would otherwise pass. Same text as Python.
+      if (typeof got !== "number" || !Number.isFinite(got)) {
+        return "constraint_unverifiable: rate counter returned an invalid count";
+      }
+      if (got < 0) {
         return `constraint_unverifiable: rate counter returned negative count ${String(got)}`;
       }
       if (got >= c.count) {
@@ -290,6 +310,70 @@ function evaluateConstraint(
 }
 
 // ---- helpers ----
+
+// Supplied context that is not a usable number is unacceptable, not absent:
+// it fails constraint_denied, exactly like an invalid requested_path (SPEC
+// §5.16). NaN compares false against every bound, so without these checks a
+// NaN position, speed or amount would pass. The messages are part of the
+// cross-SDK error_reason contract; keep them byte-identical in every SDK.
+const INVALID_LOCATION =
+  "invalid current location: latitude must be within [-90, 90] and longitude within [-180, 180]";
+const INVALID_ALTITUDE = "invalid current altitude: must be a finite number";
+const INVALID_SPEED = "invalid current speed: must be a finite, non-negative number";
+const INVALID_AMOUNT = "invalid requested amount: must be a finite, non-negative number";
+
+// fmtFixed formats like Go's %.Nf (and Python and Rust): the exact binary
+// value rounded half to even, never an exponent. toFixed rounds an exact tie
+// up (1.125 -> "1.13" where Go gives "1.12") and switches to an exponent at
+// 1e21, so error_reason text diverged across SDKs.
+function fmtFixed(x: number, digits: number): string {
+  if (!Number.isFinite(x)) return String(x);
+  const neg = x < 0 || Object.is(x, -0);
+  const a = Math.abs(x);
+  // toFixed(100) is exact for |x| < 1e21; at or above that x is an integer.
+  const exact = a < 1e21 ? a.toFixed(100) : `${BigInt(a)}.`;
+  const [intPart, fracRaw = ""] = exact.split(".");
+  const frac = fracRaw.padEnd(digits + 1, "0");
+  let kept = intPart + frac.slice(0, digits);
+  const rest = frac.slice(digits);
+  const lastOdd = Number(kept.charAt(kept.length - 1)) % 2 === 1;
+  const first = rest.charAt(0);
+  const roundUp = first > "5" || (first === "5" && (/[1-9]/.test(rest.slice(1)) || lastOdd));
+  if (roundUp) {
+    const d = kept.split("");
+    let i = d.length - 1;
+    while (i >= 0 && d[i] === "9") d[i--] = "0";
+    if (i >= 0) d[i] = String(Number(d[i]) + 1);
+    else d.unshift("1");
+    kept = d.join("");
+  }
+  const ip = kept.slice(0, kept.length - digits);
+  const fp = kept.slice(kept.length - digits);
+  return (neg ? "-" : "") + (digits > 0 ? `${ip}.${fp}` : ip);
+}
+
+function nonFiniteParams(type: string): string {
+  return `malformed ${type}: parameters must be finite numbers`;
+}
+
+// Number.isFinite is also false for non-numbers, so a string or null that
+// reached the context through an untyped caller is refused too.
+function allFinite(...xs: unknown[]): boolean {
+  return xs.every((x) => Number.isFinite(x));
+}
+
+// False for NaN, infinities and out-of-range coordinates. Out-of-range
+// values matter too: the haversine formula is periodic, so a latitude of
+// 366.25 would otherwise be treated as 6.25.
+function validLocation(lat: unknown, lon: unknown): boolean {
+  return (
+    allFinite(lat, lon) &&
+    (lat as number) >= -90 &&
+    (lat as number) <= 90 &&
+    (lon as number) >= -180 &&
+    (lon as number) <= 180
+  );
+}
 
 function haversineMeters(
   lat1: number,
@@ -346,10 +430,11 @@ function pointInPolygon(
 }
 
 function parseHHMM(s: string): number | null {
-  if (s.length !== 5 || s[2] !== ":") return null;
+  // Exactly two ASCII digits, a colon, two ASCII digits. Number() alone
+  // would accept " 9", "+9" and "9.".
+  if (!/^[0-9]{2}:[0-9]{2}$/.test(s)) return null;
   const h = Number(s.slice(0, 2));
   const m = Number(s.slice(3, 5));
-  if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
   if (h < 0 || h > 23 || m < 0 || m > 59) return null;
   return h * 60 + m;
 }

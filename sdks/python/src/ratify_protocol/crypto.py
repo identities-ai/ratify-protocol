@@ -23,16 +23,17 @@ interchangeable in verification.
 from __future__ import annotations
 
 import hmac as stdlib_hmac
+import math
 import os
 from functools import lru_cache
 from hashlib import sha256
-from typing import Optional
+from typing import Any, Callable, Optional
 
 from cryptography.hazmat.primitives.asymmetric import ed25519
 from pqcrypto.sign import ml_dsa_65
 
 from . import _ed25519_strict
-from .canonical import canonical_json, hex_encode
+from .canonical import canonical_int, canonical_json, hex_encode, to_binary64
 from .resource_path import (
     is_canonical_constraint_type,
     validate_params_value,
@@ -218,14 +219,14 @@ def delegation_sign_bytes(cert: DelegationCert) -> bytes:
     signable = {
         "cert_id": cert.cert_id,
         "constraints": [c.to_canonical_dict() for c in constraints],
-        "expires_at": cert.expires_at,
-        "issued_at": cert.issued_at,
+        "expires_at": canonical_int(cert.expires_at),
+        "issued_at": canonical_int(cert.issued_at),
         "issuer_id": cert.issuer_id,
         "issuer_pub_key": cert.issuer_pub_key,
         "scope": cert.scope,
         "subject_id": cert.subject_id,
         "subject_pub_key": cert.subject_pub_key,
-        "version": cert.version,
+        "version": canonical_int(cert.version),
     }
     return canonical_json(signable)
 
@@ -260,7 +261,7 @@ def revocation_sign_bytes(lst: RevocationList) -> bytes:
     signable = {
         "issuer_id": lst.issuer_id,
         "revoked_certs": lst.revoked_certs,
-        "updated_at": lst.updated_at,
+        "updated_at": canonical_int(lst.updated_at),
     }
     return canonical_json(signable)
 
@@ -273,8 +274,8 @@ def key_rotation_sign_bytes(stmt: KeyRotationStatement) -> bytes:
         "old_id": stmt.old_id,
         "old_pub_key": stmt.old_pub_key,
         "reason": stmt.reason,
-        "rotated_at": stmt.rotated_at,
-        "version": stmt.version,
+        "rotated_at": canonical_int(stmt.rotated_at),
+        "version": canonical_int(stmt.version),
     }
     return canonical_json(signable)
 
@@ -435,7 +436,14 @@ def verify_delegation_signature(cert: DelegationCert) -> bool:
 
 def verify_delegation_signature_e(cert: DelegationCert) -> Optional[str]:
     """Return None on success or a Go-compatible diagnostic string on failure."""
-    return verify_both(delegation_sign_bytes(cert), cert.signature, cert.issuer_pub_key)
+    try:
+        data = delegation_sign_bytes(cert)
+    except ValueError as e:
+        # A cert that cannot be serialized (a NaN constraint value built in
+        # code, for example) fails the signature check, as in Go; it never
+        # escapes Verify as an exception.
+        return f"serializing delegation for verification: {e}"
+    return verify_both(data, cert.signature, cert.issuer_pub_key)
 
 
 def sign_challenge(
@@ -498,8 +506,19 @@ def issue_revocation_list(lst: RevocationList, issuer_priv: HybridPrivateKey) ->
     lst.signature = sign_both(revocation_sign_bytes(lst), issuer_priv)
 
 
+def _verify_both_or_fail(build: Callable[[], bytes], sig: HybridSignature, pub: HybridPublicKey) -> Optional[str]:
+    """Verify over bytes that may have no canonical form (an integer beyond
+    the safe-integer range, SPEC §6.2). As in Go, that fails the check
+    instead of raising out of the verifier."""
+    try:
+        data = build()
+    except ValueError as e:
+        return f"serializing for verification: {e}"
+    return verify_both(data, sig, pub)
+
+
 def verify_revocation_list(lst: RevocationList, issuer_pub: HybridPublicKey) -> bool:
-    return verify_both(revocation_sign_bytes(lst), lst.signature, issuer_pub) is None
+    return _verify_both_or_fail(lambda: revocation_sign_bytes(lst), lst.signature, issuer_pub) is None
 
 
 def revocation_push_sign_bytes(push: RevocationPush) -> bytes:
@@ -507,8 +526,8 @@ def revocation_push_sign_bytes(push: RevocationPush) -> bytes:
     signable = {
         "entries": push.entries or [],
         "issuer_id": push.issuer_id,
-        "pushed_at": push.pushed_at,
-        "seq_no": push.seq_no,
+        "pushed_at": canonical_int(push.pushed_at),
+        "seq_no": canonical_int(push.seq_no),
     }
     return canonical_json(signable)
 
@@ -520,7 +539,7 @@ def issue_revocation_push(push: RevocationPush, issuer_priv: HybridPrivateKey) -
 
 def verify_revocation_push(push: RevocationPush, issuer_pub: HybridPublicKey) -> bool:
     """True iff both components of push.signature verify against issuer pubkey."""
-    return verify_both(revocation_push_sign_bytes(push), push.signature, issuer_pub) is None
+    return _verify_both_or_fail(lambda: revocation_push_sign_bytes(push), push.signature, issuer_pub) is None
 
 
 def witness_entry_sign_bytes(entry: WitnessEntry) -> bytes:
@@ -528,7 +547,7 @@ def witness_entry_sign_bytes(entry: WitnessEntry) -> bytes:
     signable = {
         "entry_data": entry.entry_data,
         "prev_hash": entry.prev_hash,
-        "timestamp": entry.timestamp,
+        "timestamp": canonical_int(entry.timestamp),
         "witness_id": entry.witness_id,
     }
     return canonical_json(signable)
@@ -541,7 +560,7 @@ def issue_witness_entry(entry: WitnessEntry, witness_priv: HybridPrivateKey) -> 
 
 def verify_witness_entry(entry: WitnessEntry, witness_pub: HybridPublicKey) -> bool:
     """True iff both components of entry.signature verify against witness pubkey."""
-    return verify_both(witness_entry_sign_bytes(entry), entry.signature, witness_pub) is None
+    return _verify_both_or_fail(lambda: witness_entry_sign_bytes(entry), entry.signature, witness_pub) is None
 
 
 def issue_key_rotation_statement(
@@ -571,7 +590,10 @@ def verify_key_rotation_statement_e(stmt: KeyRotationStatement) -> Optional[str]
         return "old_id and new_id must differ"
     if stmt.reason not in {"routine", "compromise_suspected", "device_lost", "recovery", "other"}:
         return f"unknown key rotation reason: {stmt.reason}"
-    bytes_to_verify = key_rotation_sign_bytes(stmt)
+    try:
+        bytes_to_verify = key_rotation_sign_bytes(stmt)
+    except ValueError as e:
+        return f"serializing key rotation for verification: {e}"
     old_err = verify_both(bytes_to_verify, stmt.signature_old, stmt.old_pub_key)
     if old_err is not None:
         return f"old signature invalid: {old_err}"
@@ -609,12 +631,12 @@ def transaction_receipt_sign_bytes(receipt: TransactionReceipt) -> bytes:
         for p in parties_sorted
     ]
     signable = {
-        "created_at": receipt.created_at,
+        "created_at": canonical_int(receipt.created_at),
         "parties": parties_signable,
         "terms_canonical_json": receipt.terms_canonical_json,
         "terms_schema_uri": receipt.terms_schema_uri,
         "transaction_id": receipt.transaction_id,
-        "version": receipt.version,
+        "version": canonical_int(receipt.version),
     }
     return canonical_json(signable)
 
@@ -641,8 +663,11 @@ def chain_hash(chain: list[DelegationCert]) -> bytes:
     changes chain_hash, invalidating every token issued against the old chain.
     """
     h = sha256()
-    for cert in chain:
-        h.update(delegation_sign_bytes(cert))
+    for i, cert in enumerate(chain):
+        try:
+            h.update(delegation_sign_bytes(cert))
+        except ValueError as e:
+            raise ValueError(f"cert {i}: {e}") from e
     return h.digest()
 
 
@@ -655,10 +680,10 @@ def session_token_sign_bytes(token: SessionToken) -> bytes:
         "chain_hash": token.chain_hash,
         "granted_scope": sorted(token.granted_scope),
         "human_id": token.human_id,
-        "issued_at": token.issued_at,
+        "issued_at": canonical_int(token.issued_at),
         "session_id": token.session_id,
-        "valid_until": token.valid_until,
-        "version": token.version,
+        "valid_until": canonical_int(token.valid_until),
+        "version": canonical_int(token.version),
     }
     return canonical_json(signable)
 
@@ -717,9 +742,12 @@ def verify_session_token_e(
         return f"chain_hash must be 32 bytes, got {len(token.chain_hash)}"
     if len(token.mac) != 32:
         return f"mac must be 32 bytes, got {len(token.mac)}"
-    want = stdlib_hmac.new(
-        session_secret, session_token_sign_bytes(token), sha256
-    ).digest()
+    try:
+        signable = session_token_sign_bytes(token)
+    except ValueError as e:
+        # As in Go: a token with no canonical bytes fails the MAC check.
+        return f"serializing session token for MAC check: {e}"
+    want = stdlib_hmac.new(session_secret, signable, sha256).digest()
     if not stdlib_hmac.compare_digest(want, token.mac):
         return "session_token MAC invalid"
     if now < token.issued_at:
@@ -749,13 +777,21 @@ def bundle_hash(bundle: ProofBundle) -> bytes:
     the same logical bundle. Verified against
     ``testvectors/v1/cross_sdk_vectors.json``.
     """
+    try:
+        data = canonical_json(_bundle_hash_signable(bundle))
+    except ValueError as e:
+        raise ValueError(f"canonicalizing bundle for hash: {e}") from e
+    return sha256(data).digest()
+
+
+def _bundle_hash_signable(bundle: ProofBundle) -> dict:
     delegations = []
     for d in bundle.delegations:
         delegations.append({
             "cert_id": d.cert_id,
             "constraints": [c.to_canonical_dict() for c in (d.constraints or [])],
-            "expires_at": d.expires_at,
-            "issued_at": d.issued_at,
+            "expires_at": canonical_int(d.expires_at),
+            "issued_at": canonical_int(d.issued_at),
             "issuer_id": d.issuer_id,
             "issuer_pub_key": {
                 "ed25519": d.issuer_pub_key.ed25519,
@@ -771,7 +807,7 @@ def bundle_hash(bundle: ProofBundle) -> bytes:
                 "ed25519": d.subject_pub_key.ed25519,
                 "ml_dsa_65": d.subject_pub_key.ml_dsa_65,
             },
-            "version": d.version,
+            "version": canonical_int(d.version),
         })
     signable = {
         "agent_id": bundle.agent_id,
@@ -780,7 +816,7 @@ def bundle_hash(bundle: ProofBundle) -> bytes:
             "ml_dsa_65": bundle.agent_pub_key.ml_dsa_65,
         },
         "challenge": bundle.challenge or b"",
-        "challenge_at": bundle.challenge_at,
+        "challenge_at": canonical_int(bundle.challenge_at),
         "challenge_sig": {
             "ed25519": bundle.challenge_sig.ed25519,
             "ml_dsa_65": bundle.challenge_sig.ml_dsa_65,
@@ -788,9 +824,9 @@ def bundle_hash(bundle: ProofBundle) -> bytes:
         "delegations": delegations,
         "session_context": bundle.session_context or b"",
         "stream_id": bundle.stream_id or b"",
-        "stream_seq": bundle.stream_seq or 0,
+        "stream_seq": canonical_int(bundle.stream_seq or 0),
     }
-    return sha256(canonical_json(signable)).digest()
+    return signable
 
 
 def verification_receipt_sign_bytes(r: VerificationReceipt) -> bytes:
@@ -800,13 +836,13 @@ def verification_receipt_sign_bytes(r: VerificationReceipt) -> bytes:
         "bundle_hash": r.bundle_hash,
         "decision": r.decision,
         "prev_hash": r.prev_hash,
-        "verified_at": r.verified_at,
+        "verified_at": canonical_int(r.verified_at),
         "verifier_id": r.verifier_id,
         "verifier_pub": {
             "ed25519": r.verifier_pub.ed25519,
             "ml_dsa_65": r.verifier_pub.ml_dsa_65,
         },
-        "version": r.version,
+        "version": canonical_int(r.version),
     }
     if r.agent_id:
         signable["agent_id"] = r.agent_id
@@ -863,9 +899,11 @@ def verify_verification_receipt(r: VerificationReceipt) -> Optional[str]:
         return f"bundle_hash must be 32 bytes, got {len(r.bundle_hash)}"
     if len(r.prev_hash) != 32:
         return f"prev_hash must be 32 bytes, got {len(r.prev_hash)}"
-    return verify_both(
-        verification_receipt_sign_bytes(r), r.signature, r.verifier_pub
-    )
+    try:
+        data = verification_receipt_sign_bytes(r)
+    except ValueError as e:
+        return f"serializing receipt for verification: {e}"
+    return verify_both(data, r.signature, r.verifier_pub)
 
 
 def receipt_hash(r: VerificationReceipt) -> bytes:
@@ -887,22 +925,37 @@ def verifier_context_hash(ctx: Optional[VerifierContext]) -> bytes:
     c = ctx if ctx is not None else VerifierContext()
     # has_* booleans derived from field presence so the canonical hash matches
     # the Go reference's explicit Has* fields.
+    # As in Go, a field is hashed only when its presence flag holds (the
+    # location fields need both lat and lon; the currency needs an amount);
+    # otherwise it is 0 or "". Numbers are hashed as binary64, like every
+    # other SDK, read the same way as in constraint evaluation: a bool or
+    # non-number, NaN or infinity raises ValueError, as Go's encoder fails.
+    has_location = c.current_lat is not None and c.current_lon is not None
+    has_speed = c.current_speed_mps is not None
+    has_amount = c.requested_amount is not None
+    def num(name: str, x: Any) -> float:
+        v = to_binary64(x)
+        if v is None or not math.isfinite(v):
+            raise ValueError(f"verifier context {name}: must be a finite number")
+        return v
+
+    alt = c.current_alt_m if c.current_alt_m is not None else 0.0
     signable = {
-        "current_alt_m": c.current_alt_m if c.current_alt_m is not None else 0.0,
-        "current_lat": c.current_lat if c.current_lat is not None else 0.0,
-        "current_lon": c.current_lon if c.current_lon is not None else 0.0,
-        "current_speed_mps": (
-            c.current_speed_mps if c.current_speed_mps is not None else 0.0
-        ),
-        "has_amount": c.requested_amount is not None,
-        "has_location": c.current_lat is not None and c.current_lon is not None,
-        "has_speed": c.current_speed_mps is not None,
-        "requested_amount": (
-            c.requested_amount if c.requested_amount is not None else 0.0
-        ),
-        "requested_currency": c.requested_currency or "",
+        "current_alt_m": num("current_alt_m", alt) if has_location else 0.0,
+        "current_lat": num("current_lat", c.current_lat) if has_location else 0.0,
+        "current_lon": num("current_lon", c.current_lon) if has_location else 0.0,
+        "current_speed_mps": num("current_speed_mps", c.current_speed_mps) if has_speed else 0.0,
+        "has_amount": has_amount,
+        "has_location": has_location,
+        "has_speed": has_speed,
+        "requested_amount": num("requested_amount", c.requested_amount) if has_amount else 0.0,
+        "requested_currency": (c.requested_currency or "") if has_amount else "",
     }
-    return sha256(canonical_json(signable)).digest()
+    try:
+        data = canonical_json(signable)
+    except ValueError as e:
+        raise ValueError(f"canonicalizing verifier context: {e}") from e
+    return sha256(data).digest()
 
 
 def policy_verdict_sign_bytes(v: PolicyVerdict) -> bytes:
@@ -911,11 +964,11 @@ def policy_verdict_sign_bytes(v: PolicyVerdict) -> bytes:
         "agent_id": v.agent_id,
         "allow": v.allow,
         "context_hash": v.context_hash,
-        "issued_at": v.issued_at,
+        "issued_at": canonical_int(v.issued_at),
         "scope": v.scope,
-        "valid_until": v.valid_until,
+        "valid_until": canonical_int(v.valid_until),
         "verdict_id": v.verdict_id,
-        "version": v.version,
+        "version": canonical_int(v.version),
     }
     return canonical_json(signable)
 
@@ -980,9 +1033,11 @@ def verify_policy_verdict_e(
         return f"context_hash must be 32 bytes, got {len(v.context_hash)}"
     if len(v.mac) != 32:
         return f"mac must be 32 bytes, got {len(v.mac)}"
-    want = stdlib_hmac.new(
-        policy_secret, policy_verdict_sign_bytes(v), sha256
-    ).digest()
+    try:
+        signable = policy_verdict_sign_bytes(v)
+    except ValueError as e:
+        return f"serializing policy verdict for MAC check: {e}"
+    want = stdlib_hmac.new(policy_secret, signable, sha256).digest()
     if not stdlib_hmac.compare_digest(want, v.mac):
         return "policy_verdict MAC invalid"
     if now < v.issued_at:

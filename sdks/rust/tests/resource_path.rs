@@ -703,3 +703,22 @@ fn generate_agent_name_bound() {
         MAX_AGENT_NAME_LENGTH_BYTES + 1
     );
 }
+
+/// Go's receipt codec refuses an integer beyond 2^53-1 both ways (SPEC §6.2).
+#[test]
+fn verification_receipt_codec_refuses_integers_beyond_safe_range() {
+    let mut r = signed_receipt("authorized_agent");
+    r.verified_at = (1 << 53) - 1;
+    let ok = encode_verification_receipt(&r).unwrap();
+    assert!(decode_verification_receipt(&ok).is_ok());
+    let over = String::from_utf8(ok).unwrap().replace("9007199254740991", "9007199254740992");
+    assert_eq!(
+        decode_verification_receipt(over.as_bytes()).unwrap_err(),
+        "wire: integer 9007199254740992 outside the safe-integer range [-(2^53-1), 2^53-1]"
+    );
+    r.verified_at = 1 << 53;
+    assert_eq!(
+        encode_verification_receipt(&r).unwrap_err(),
+        "canonical JSON: integer 9007199254740992 outside the safe-integer range [-(2^53-1), 2^53-1]"
+    );
+}

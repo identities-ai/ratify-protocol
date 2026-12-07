@@ -524,6 +524,8 @@ Application-supplied inputs for evaluating first-class constraints at verify tim
 | `RequestedPath` | `string` | `resource_path` (when the constraint carries `path_prefix`) | Absolute logical path the operation targets, per the path model in §5.7.3. May be empty for whole-resource operations; a `path_prefix`-bearing constraint evaluated against an empty `RequestedPath` fails `constraint_unverifiable`. |
 | `HasResource` | `bool` | `resource_path` | Must be true for resource constraints to evaluate; false causes `constraint_unverifiable`. When true, `RequestedResourceID` MUST be non-empty. |
 
+**Unusable numeric context.** A numeric context field that is supplied but is not a usable value is unacceptable context, not absent context, and the constraint MUST fail with `constraint_denied`, the same rule that applies to an invalid `RequestedPath` (§5.7.3). This covers NaN and infinite values in every numeric field; a latitude outside [-90, 90] or a longitude outside [-180, 180]; a negative `CurrentSpeedMps`; and a negative `RequestedAmount`. A verifier MUST NOT let such a value pass a bound check: an IEEE-754 NaN compares false against every bound, so a check written as "deny if the value exceeds the maximum" would otherwise grant. Likewise, a constraint whose own numeric parameters are not finite fails with `constraint_denied`. These rules apply to v1 constraint evaluation; the v2 typed constraints use integer amounts and are not affected.
+
 Constraint evaluation proves that the verifier's decision was consistent with the context it supplied — it does not prove that the supplied context was true in the world. See §15.7 for what constraints do and do not attest. For `resource_path` this caveat is load-bearing: the adapter supplying `RequestedResourceID` and `RequestedPath` asserts what the operation targets, and the execution layer must confine the operation to what was asserted (§5.7.3, §15.7).
 
 ### 5.17 VerifyOptions
@@ -1227,7 +1229,9 @@ Input: a `ProofBundle` and a `VerifyOptions` (§5.17) containing optional requir
         Each constraint on the cert evaluates against the caller-supplied
         VerifierContext. Three distinct failure outcomes:
           - constraint_denied: the constraint evaluated false (e.g. agent
-            outside geo-fence, amount exceeds max, speed too high).
+            outside geo-fence, amount exceeds max, speed too high), or a
+            supplied context value is unusable (NaN, infinite, out of
+            range or negative; see §5.16).
           - constraint_unverifiable: a constraint requires a context field
             the caller did not supply (e.g. HasLocation=false for a
             geo_circle). Fail-closed.

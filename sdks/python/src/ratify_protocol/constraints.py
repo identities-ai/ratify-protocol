@@ -5,10 +5,13 @@ cross-language conformance fails.
 """
 from __future__ import annotations
 
+import decimal
 import functools
 import importlib.resources
 import math
+import numbers
 from datetime import datetime, timezone
+from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .resource_path import normalize_resource_path, resource_path_matches
@@ -104,8 +107,12 @@ def _evaluate_constraint(
     if t == "geo_circle":
         if ctx.current_lat is None or ctx.current_lon is None:
             return "constraint_unverifiable: no current location in context"
+        if not _all_finite(c.lat, c.lon, c.radius_m):
+            return _non_finite_params(t)
+        if not _valid_location(ctx.current_lat, ctx.current_lon):
+            return _INVALID_LOCATION
         d = _haversine_meters(ctx.current_lat, ctx.current_lon, c.lat, c.lon)
-        if d > c.radius_m:
+        if not (d <= c.radius_m):
             return f"outside allowed radius: {d:.1f}m > {c.radius_m:.1f}m"
         return None
 
@@ -114,6 +121,10 @@ def _evaluate_constraint(
             return "constraint_unverifiable: no current location in context"
         if not c.points or len(c.points) < 3:
             return "polygon has fewer than 3 points"
+        if not all(_all_finite(p[0], p[1]) for p in c.points):
+            return _non_finite_params(t)
+        if not _valid_location(ctx.current_lat, ctx.current_lon):
+            return _INVALID_LOCATION
         # v1 polygon is defined over equirectangular projection — correct
         # for small regions, incorrect for anti-meridian-crossing shapes.
         # Fail closed rather than silently return wrong answers. SPEC §5.7.2
@@ -127,8 +138,14 @@ def _evaluate_constraint(
     if t == "geo_bbox":
         if ctx.current_lat is None or ctx.current_lon is None:
             return "constraint_unverifiable: no current location in context"
+        if not _all_finite(c.min_lat, c.max_lat, c.min_lon, c.max_lon, c.min_alt_m, c.max_alt_m):
+            return _non_finite_params(t)
+        if not _valid_location(ctx.current_lat, ctx.current_lon):
+            return _INVALID_LOCATION
+        # Comparisons are written as "must be inside" so that any value that
+        # slipped past validation (NaN compares false) is denied.
         # Format mirrors Go's %.6f — cross-SDK error_reason parity requires it.
-        if ctx.current_lat < c.min_lat or ctx.current_lat > c.max_lat:
+        if not (c.min_lat <= ctx.current_lat <= c.max_lat):
             return f"latitude {ctx.current_lat:.6f} outside [{c.min_lat:.6f}, {c.max_lat:.6f}]"
         # Anti-meridian-aware longitude check (SPEC §5.7.2).
         #   min_lon <= max_lon → ordinary bbox, lon must be in [min_lon, max_lon]
@@ -136,16 +153,18 @@ def _evaluate_constraint(
         #     min_lon=170, max_lon=-170 = "from 170°E through 180 to -170°W")
         #     — inside iff lon >= min_lon OR lon <= max_lon.
         if c.min_lon <= c.max_lon:
-            if ctx.current_lon < c.min_lon or ctx.current_lon > c.max_lon:
+            if not (c.min_lon <= ctx.current_lon <= c.max_lon):
                 return f"longitude {ctx.current_lon:.6f} outside [{c.min_lon:.6f}, {c.max_lon:.6f}]"
         else:
-            if ctx.current_lon < c.min_lon and ctx.current_lon > c.max_lon:
+            if not (ctx.current_lon >= c.min_lon or ctx.current_lon <= c.max_lon):
                 return f"longitude {ctx.current_lon:.6f} outside wrapped [{c.min_lon:.6f}, {c.max_lon:.6f}]"
         has_alt = c.min_alt_m != 0.0 or c.max_alt_m != 0.0
         if has_alt:
             if ctx.current_alt_m is None:
                 return "constraint_unverifiable: no altitude in context but bbox has altitude bounds"
-            if ctx.current_alt_m < c.min_alt_m or ctx.current_alt_m > c.max_alt_m:
+            if not _all_finite(ctx.current_alt_m):
+                return _INVALID_ALTITUDE
+            if not (c.min_alt_m <= ctx.current_alt_m <= c.max_alt_m):
                 return f"altitude {ctx.current_alt_m:.1f}m outside [{c.min_alt_m:.1f}m, {c.max_alt_m:.1f}m]"
         return None
 
@@ -180,16 +199,24 @@ def _evaluate_constraint(
     if t == "max_speed_mps":
         if ctx.current_speed_mps is None:
             return "constraint_unverifiable: no current speed in context"
-        if ctx.current_speed_mps > c.max_mps:
+        if not _all_finite(c.max_mps):
+            return _non_finite_params(t)
+        if not (_all_finite(ctx.current_speed_mps) and ctx.current_speed_mps >= 0):
+            return _INVALID_SPEED
+        if not (ctx.current_speed_mps <= c.max_mps):
             return f"speed {ctx.current_speed_mps:.2f}mps exceeds max {c.max_mps:.2f}mps"
         return None
 
     if t == "max_amount":
         if ctx.requested_amount is None or ctx.requested_currency is None:
             return "constraint_unverifiable: no requested amount in context"
+        if not _all_finite(c.max_amount):
+            return _non_finite_params(t)
+        if not (_all_finite(ctx.requested_amount) and ctx.requested_amount >= 0):
+            return _INVALID_AMOUNT
         if ctx.requested_currency != c.currency:
             return f'currency mismatch: requested "{ctx.requested_currency}", constraint "{c.currency}"'
-        if ctx.requested_amount > c.max_amount:
+        if not (ctx.requested_amount <= c.max_amount):
             return f"amount {ctx.requested_amount:.2f} {ctx.requested_currency} exceeds max {c.max_amount:.2f} {c.currency}"
         return None
 
@@ -271,6 +298,48 @@ def _iana_zone_names() -> frozenset[str]:
     except (ImportError, OSError):
         return frozenset()
     return frozenset(line for line in text.splitlines() if line)
+
+
+# Supplied context that is not a usable number is unacceptable, not absent:
+# it fails constraint_denied, exactly like an invalid requested_path (SPEC
+# §5.16). NaN compares false against every bound, so without these checks a
+# NaN position, speed or amount would pass. Python's json module and
+# pydantic accept NaN and Infinity by default, so these values reach callers
+# easily. The messages are part of the cross-SDK error_reason contract; keep
+# them byte-identical in every SDK.
+_INVALID_LOCATION = (
+    "invalid current location: latitude must be within [-90, 90] "
+    "and longitude within [-180, 180]"
+)
+_INVALID_ALTITUDE = "invalid current altitude: must be a finite number"
+_INVALID_SPEED = "invalid current speed: must be a finite, non-negative number"
+_INVALID_AMOUNT = "invalid requested amount: must be a finite, non-negative number"
+
+
+def _non_finite_params(t: str) -> str:
+    return f"malformed {t}: parameters must be finite numbers"
+
+
+def _all_finite(*xs: Any) -> bool:
+    """True only for finite real numbers (int, float, Decimal, Fraction).
+    bool is excluded, and so is anything that is not a number (a string from
+    an untyped caller, for example)."""
+    for x in xs:
+        if isinstance(x, bool) or not isinstance(x, (numbers.Real, decimal.Decimal)):
+            return False
+        try:
+            if not math.isfinite(x):
+                return False
+        except (ValueError, OverflowError):  # Decimal('sNaN'), huge Fraction
+            return False
+    return True
+
+
+def _valid_location(lat: Any, lon: Any) -> bool:
+    """False for NaN, infinities and out-of-range coordinates. Out-of-range
+    values matter too: the haversine formula is periodic, so a latitude of
+    366.25 would otherwise be treated as 6.25."""
+    return _all_finite(lat, lon) and -90 <= lat <= 90 and -180 <= lon <= 180
 
 
 def _parse_hhmm(s: str) -> int | None:

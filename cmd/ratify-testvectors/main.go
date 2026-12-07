@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -356,13 +357,13 @@ type streamContextInput struct {
 // Absent (nil pointer) means "do not provide a rate counter at all" —
 // useful for the constraint_unverifiable path.
 type verifierContextInput struct {
-	CurrentLat               *float64 `json:"current_lat,omitempty"`
-	CurrentLon               *float64 `json:"current_lon,omitempty"`
-	CurrentAltM              *float64 `json:"current_alt_m,omitempty"`
-	CurrentSpeedMps          *float64 `json:"current_speed_mps,omitempty"`
-	RequestedAmount          *float64 `json:"requested_amount,omitempty"`
-	RequestedCurrency        string   `json:"requested_currency,omitempty"`
-	InvocationsInWindowCount *int     `json:"invocations_in_window_count,omitempty"`
+	CurrentLat               *vecFloat `json:"current_lat,omitempty"`
+	CurrentLon               *vecFloat `json:"current_lon,omitempty"`
+	CurrentAltM              *vecFloat `json:"current_alt_m,omitempty"`
+	CurrentSpeedMps          *vecFloat `json:"current_speed_mps,omitempty"`
+	RequestedAmount          *vecFloat `json:"requested_amount,omitempty"`
+	RequestedCurrency        string    `json:"requested_currency,omitempty"`
+	InvocationsInWindowCount *int      `json:"invocations_in_window_count,omitempty"`
 	// Resource context (SPEC §5.16). Presence of requested_resource_id
 	// implies HasResource=true in each SDK's native context.
 	RequestedResourceID string `json:"requested_resource_id,omitempty"`
@@ -371,7 +372,26 @@ type verifierContextInput struct {
 
 func intPtr(v int) *int { return &v }
 
-func f64(v float64) *float64 { return &v }
+// vecFloat is a context number in a fixture. JSON has no NaN or infinity,
+// so non-finite values are written as the strings "NaN", "Infinity" and
+// "-Infinity"; every harness maps those strings back to the IEEE-754 value.
+// Finite values stay ordinary JSON numbers.
+type vecFloat float64
+
+func (v vecFloat) MarshalJSON() ([]byte, error) {
+	f := float64(v)
+	switch {
+	case math.IsNaN(f):
+		return []byte(`"NaN"`), nil
+	case math.IsInf(f, 1):
+		return []byte(`"Infinity"`), nil
+	case math.IsInf(f, -1):
+		return []byte(`"-Infinity"`), nil
+	}
+	return json.Marshal(f)
+}
+
+func f64(v float64) *vecFloat { x := vecFloat(v); return &x }
 
 func boolPtr(v bool) *bool { return &v }
 
@@ -3219,6 +3239,18 @@ var fixtureGenerators = []func() *fixture{
 	genConstraintMaxRateDenied,
 	genConstraintUnknownDenied,
 	genConstraintGeoCircleEquatorOrigin,
+	genConstraintMaxAmountNaNDenied,
+	genConstraintMaxAmountNegativeInfinityDenied,
+	genConstraintMaxAmountNegativeDenied,
+	genConstraintMaxSpeedNaNDenied,
+	genConstraintMaxSpeedInfinityDenied,
+	genConstraintMaxSpeedNegativeDenied,
+	genConstraintGeoBBoxNaNDenied,
+	genConstraintGeoBBoxLonNaNDenied,
+	genConstraintGeoBBoxAltitudeNaNDenied,
+	genConstraintGeoCircleNaNDenied,
+	genConstraintGeoCircleLatitudeOutOfRangeDenied,
+	genConstraintGeoPolygonNaNDenied,
 	genTransactionReceiptTwoPartyValid,
 	genRejectTransactionReceiptMissingPartySignature,
 	genRejectTransactionReceiptPartyTampered,
@@ -3283,4 +3315,151 @@ func writeFixture(dir string, fx *fixture) error {
 	data = append(data, '\n')
 	path := filepath.Join(dir, fx.Name+".json")
 	return os.WriteFile(path, data, 0o644)
+}
+
+// ============================================================================
+// Non-finite and out-of-range context (GHSA-pfr2-gj44-62v6, SPEC §5.16)
+// ============================================================================
+//
+// A NaN compares false against every bound, so a verifier written as
+// "deny if value > max" lets a NaN through. Supplied context that is not a
+// usable number is unacceptable, not absent: every row below must fail
+// constraint_denied, never valid and never constraint_unverifiable. Each
+// fixture has a sibling control in the fixtures above that proves the
+// constraint is live.
+
+var (
+	nanF    = math.NaN()
+	posInfF = math.Inf(1)
+	negInfF = math.Inf(-1)
+)
+
+func buildContextFixture(name, desc, certID, scope string, c ratify.Constraint, ctx ratify.VerifierContext, capture *verifierContextInput) *fixture {
+	human := newEntity("human_root", 0x01)
+	agent := newEntity("agent", 0x02)
+	cert := buildCertWithConstraints(certID, human, agent, []string{scope},
+		[]ratify.Constraint{c}, fixtureIssuedAt, fixtureExpiresAt)
+	challenge := deterministicChallenge(name)
+	bundle := buildBundle(agent, []ratify.DelegationCert{cert}, challenge, fixtureNow)
+	fx := buildConstraintFixture(name, desc, []entity{human, agent},
+		[]ratify.DelegationCert{cert}, &bundle,
+		ratify.VerifyOptions{RequiredScope: scope, Now: unixTime(fixtureNow), Context: ctx},
+		capture)
+	if fx.Expected.VerifyResult == nil || fx.Expected.VerifyResult.IdentityStatus != ratify.IdentityStatusConstraintDenied {
+		panic(name + ": a non-finite or out-of-range context value must fail constraint_denied")
+	}
+	return fx
+}
+
+var (
+	amountUSD100 = ratify.Constraint{Type: ratify.ConstraintMaxAmount, MaxAmount: 100, Currency: "USD"}
+	speed10      = ratify.Constraint{Type: ratify.ConstraintMaxSpeedMps, MaxMps: 10}
+	bboxMedellin = ratify.Constraint{Type: ratify.ConstraintGeoBBox, MinLat: 6.0, MaxLat: 6.5, MinLon: -76.0, MaxLon: -75.5}
+	circleMed    = ratify.Constraint{Type: ratify.ConstraintGeoCircle, Lat: 6.25, Lon: -75.56, RadiusM: 1000}
+)
+
+func amountFixture(name, desc, certID string, amount float64) *fixture {
+	ctx := ratify.VerifierContext{RequestedAmount: amount, RequestedCurrency: "USD", HasAmount: true}
+	return buildContextFixture(name, desc, certID, ratify.ScopeTransactPurchase, amountUSD100, ctx,
+		&verifierContextInput{RequestedAmount: f64(amount), RequestedCurrency: "USD"})
+}
+
+func speedFixture(name, desc, certID string, speed float64) *fixture {
+	ctx := ratify.VerifierContext{CurrentSpeedMps: speed, HasSpeed: true}
+	return buildContextFixture(name, desc, certID, ratify.ScopeVehicleOperate, speed10, ctx,
+		&verifierContextInput{CurrentSpeedMps: f64(speed)})
+}
+
+func locationFixture(name, desc, certID string, c ratify.Constraint, lat, lon float64) *fixture {
+	ctx := ratify.VerifierContext{CurrentLat: lat, CurrentLon: lon, HasLocation: true}
+	return buildContextFixture(name, desc, certID, ratify.ScopeVehicleOperate, c, ctx,
+		&verifierContextInput{CurrentLat: f64(lat), CurrentLon: f64(lon)})
+}
+
+func genConstraintMaxAmountNaNDenied() *fixture {
+	return amountFixture("constraint_max_amount_nan_denied",
+		"max_amount 100 USD; requested amount is NaN. NaN compares false against the cap, "+
+			"so a naive check passes it. Must fail constraint_denied.",
+		"00000000-0000-0000-0000-000000000072", nanF)
+}
+
+func genConstraintMaxAmountNegativeInfinityDenied() *fixture {
+	return amountFixture("constraint_max_amount_negative_infinity_denied",
+		"max_amount 100 USD; requested amount is -Infinity. Must fail constraint_denied.",
+		"00000000-0000-0000-0000-000000000073", negInfF)
+}
+
+func genConstraintMaxAmountNegativeDenied() *fixture {
+	return amountFixture("constraint_max_amount_negative_denied",
+		"max_amount 100 USD; requested amount is -5. A negative amount is below every cap, "+
+			"so it must be refused as invalid context: constraint_denied.",
+		"00000000-0000-0000-0000-000000000074", -5)
+}
+
+func genConstraintMaxSpeedNaNDenied() *fixture {
+	return speedFixture("constraint_max_speed_mps_nan_denied",
+		"max_speed_mps 10; current speed is NaN. Must fail constraint_denied.",
+		"00000000-0000-0000-0000-000000000075", nanF)
+}
+
+func genConstraintMaxSpeedInfinityDenied() *fixture {
+	return speedFixture("constraint_max_speed_mps_infinity_denied",
+		"max_speed_mps 10; current speed is +Infinity. Must fail constraint_denied.",
+		"00000000-0000-0000-0000-000000000076", posInfF)
+}
+
+func genConstraintMaxSpeedNegativeDenied() *fixture {
+	return speedFixture("constraint_max_speed_mps_negative_denied",
+		"max_speed_mps 10; current speed is -1. Speed is a magnitude, so a negative value "+
+			"is invalid context: constraint_denied.",
+		"00000000-0000-0000-0000-000000000077", -1)
+}
+
+func genConstraintGeoBBoxNaNDenied() *fixture {
+	return locationFixture("constraint_geo_bbox_nan_denied",
+		"geo_bbox around Medellin; current lat and lon are NaN (for example a GNSS receiver "+
+			"with no fix). Must fail constraint_denied.",
+		"00000000-0000-0000-0000-000000000078", bboxMedellin, nanF, nanF)
+}
+
+func genConstraintGeoBBoxLonNaNDenied() *fixture {
+	return locationFixture("constraint_geo_bbox_lon_nan_denied",
+		"geo_bbox around Medellin; latitude is inside the box, longitude is NaN. "+
+			"Must fail constraint_denied.",
+		"00000000-0000-0000-0000-000000000079", bboxMedellin, 6.25, nanF)
+}
+
+func genConstraintGeoBBoxAltitudeNaNDenied() *fixture {
+	c := bboxMedellin
+	c.MinAltM, c.MaxAltM = 0, 120
+	ctx := ratify.VerifierContext{CurrentLat: 6.25, CurrentLon: -75.75, CurrentAltM: nanF, HasLocation: true}
+	return buildContextFixture("constraint_geo_bbox_altitude_nan_denied",
+		"geo_bbox around Medellin with altitude bounds [0, 120] m; position is inside, "+
+			"altitude is NaN. Must fail constraint_denied.",
+		"00000000-0000-0000-0000-00000000007a", ratify.ScopeVehicleOperate, c, ctx,
+		&verifierContextInput{CurrentLat: f64(6.25), CurrentLon: f64(-75.75), CurrentAltM: f64(nanF)})
+}
+
+func genConstraintGeoCircleNaNDenied() *fixture {
+	return locationFixture("constraint_geo_circle_nan_denied",
+		"geo_circle 1 km around Medellin; current latitude is NaN, so the haversine "+
+			"distance is NaN. Must fail constraint_denied.",
+		"00000000-0000-0000-0000-00000000007b", circleMed, nanF, -75.56)
+}
+
+func genConstraintGeoCircleLatitudeOutOfRangeDenied() *fixture {
+	return locationFixture("constraint_geo_circle_latitude_out_of_range_denied",
+		"geo_circle 1 km around Medellin; current latitude is 366.25. The haversine formula "+
+			"is periodic and would place this at 6.25, inside the circle. Coordinates outside "+
+			"[-90, 90] / [-180, 180] are invalid context: constraint_denied.",
+		"00000000-0000-0000-0000-00000000007c", circleMed, 366.25, -75.56)
+}
+
+func genConstraintGeoPolygonNaNDenied() *fixture {
+	poly := ratify.Constraint{Type: ratify.ConstraintGeoPolygon, Points: [][2]float64{
+		{6.0, -76.0}, {6.0, -75.5}, {6.5, -75.5}, {6.5, -76.0},
+	}}
+	return locationFixture("constraint_geo_polygon_nan_denied",
+		"geo_polygon around Medellin; current lat and lon are NaN. Must fail constraint_denied.",
+		"00000000-0000-0000-0000-00000000007d", poly, nanF, nanF)
 }

@@ -10,6 +10,28 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
 
 ### Changed
 
+- `time_window` now accepts only exact IANA zone names in every SDK, as
+  Rust and C already did, and fails closed with `unknown timezone "<tz>"` on
+  anything else. Go resolved `Local` to the verifier's own zone and, on a
+  case-insensitive file system, matched `america/new_york`; it now checks the
+  name against the IANA tzdata 2025c zone list before loading the zone.
+  TypeScript matched names without regard to case and accepted UTC offsets
+  such as `+05:30`; it now checks names against the same 2025c list and still
+  reads offsets from the runtime's `Intl` data. Python matched names without
+  regard to case on some file systems and raised an exception for a relative
+  path or a directory name instead of returning a result; it now checks names
+  against the zone list of the `tzdata` package it requires and still reads
+  offsets through `zoneinfo`.
+- Added shared cross-SDK `time_window` vectors, generated from one table
+  (`internal/timewindowcases`): 37 fixtures
+  (`testvectors/v1/constraint_time_window_*.json`, 82 to 119 fixtures). They
+  cover DST gaps and repeated hours in America/New_York, Europe/Helsinki and
+  the 30-minute shift of Australia/Lord_Howe, windows that wrap midnight,
+  local days that differ from the UTC day, a leap day, quarter-hour,
+  half-hour and POSIX-sign offsets, and names that are not zones (`Local`,
+  wrong case, a directory, a relative path, a UTC offset and others). Their
+  instants use rules that are the same in every IANA release from 2024a on,
+  so verifiers that read another release agree.
 - Raised the Python SDK's minimum `cryptography` version to 50.0, which
   excludes releases with published security advisories. CI now checks every
   ML-DSA-65 verification and signature of the Python test suite with

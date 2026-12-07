@@ -1,11 +1,11 @@
 //! C API conformance tests — validates the C FFI layer against the same
 //! canonical test vectors used by Go, TypeScript, Python, and Rust
 //! (79 as of alpha.16: adds resource_path, extension params, depth-8; 82
-//! with the Ed25519 acceptance fixtures).
+//! with the Ed25519 acceptance fixtures; 119 with the time_window fixtures).
 //!
 //! Every fixture is loaded and exercised through the C API:
 //!
-//! - "verify"              - proof-bundle verification (64 fixtures)
+//! - "verify"              - proof-bundle verification (101 fixtures)
 //! - "scope"               — scope expansion + validation (2 fixtures)
 //! - "revocation"          — revocation list sign bytes + verify (1 fixture)
 //! - "revocation_push"     — revocation push sign bytes + sig hex + verify (1 fixture)
@@ -15,7 +15,7 @@
 //! - "witness_entry"       — witness entry sign bytes + sig hex + verify (1 fixture)
 //! - "ed25519_acceptance"  - challenge signature verify per case (1 fixture)
 //!
-//! 82/82 fixtures pass. cross_sdk_vectors.json is a separate byte-equivalence
+//! 119/119 fixtures pass. cross_sdk_vectors.json is a separate byte-equivalence
 //! corpus with a different schema; it is skipped here and exercised by the Go,
 //! TypeScript, Python, and Rust suites (the C FFI does not expose the
 //! bundle-hash-from-JSON entry point those cross-SDK checks need).

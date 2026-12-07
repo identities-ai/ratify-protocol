@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"math"
 	"time"
+
+	"github.com/identities-ai/ratify-protocol/internal/tznames"
 )
 
 // ConstraintEvaluator is a pluggable evaluator for extension constraint
@@ -161,6 +163,13 @@ func evaluateConstraint(c Constraint, certID string, ctx VerifierContext, now ti
 	case ConstraintTimeWindow:
 		if c.TZ == "" || c.Start == "" || c.End == "" {
 			return fmt.Errorf("malformed time_window: tz/start/end required")
+		}
+		// Only exact IANA zone names. time.LoadLocation alone would resolve
+		// "Local" to the verifier's own zone and, on a case-insensitive
+		// file system, would match names without regard to case, so the
+		// verdict would depend on the machine.
+		if !tznames.Is(c.TZ) {
+			return fmt.Errorf("unknown timezone %q", c.TZ)
 		}
 		loc, err := time.LoadLocation(c.TZ)
 		if err != nil {

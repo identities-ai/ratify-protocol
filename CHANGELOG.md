@@ -29,7 +29,8 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   and Go wrote negative zero as `-0`. A cert carrying such a value failed
   signature checks in the other SDKs. **Compatibility:** such a cert, issued
   by an earlier release, verified only in the SDK that issued it and now
-  fails `bad_signature` there too; reissue it. This affects only certs with
+  fails `bad_signature` there too; reissue it. The test is whether the
+  issuing SDK's old bytes differ from the new ones. In practice that means
   a constraint value below 1e-4 in magnitude (Python), below 1e-6 (Rust),
   equal to -0 (Go), at least 1e21 (Python and Rust), or exactly halfway
   between two shortest digit strings (Rust). The PolicyVerdict context hash
@@ -43,9 +44,13 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   significant digits could be read one binary step off, so a valid cert
   signed by another SDK failed `bad_signature` there. A shared vector pins
   it.
-- **Fail closed (v1):** Python's `max_rate` refuses a rate counter that
-  returns NaN or a non-number as `constraint_unverifiable`, as TypeScript
-  does. NaN compared false against the limit and let the request through.
+- **Fail closed (v1):** `max_rate` refuses a rate counter that returns NaN,
+  infinity or a non-number as `constraint_unverifiable: rate counter
+  returned an invalid count`, in Python and TypeScript alike. In Python,
+  NaN compared false against the limit and let the request through. Python's
+  PolicyVerdict context hash reads numbers the same way as constraint
+  evaluation: a string, bool, NaN or infinity raises `ValueError` instead
+  of being coerced.
 - **Cross-SDK agreement (v1):** constraint `error_reason` text is now
   byte-identical. TypeScript rounded an exact tie up (`1.13` where Go,
   Python and Rust write `1.12`) and wrote values of 1e21 or more with an

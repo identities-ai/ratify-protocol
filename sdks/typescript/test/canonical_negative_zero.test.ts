@@ -27,3 +27,33 @@ test("negative zero hashes like zero in the verifier context hash", () => {
   const b = verifierContextHash({ current_lat: 0, current_lon: 0, current_alt_m: 0, current_speed_mps: 0, requested_amount: 0, requested_currency: "USD" });
   assert.deepEqual(a, b);
 });
+
+test("signing path writes negative zero as 0, altitude bounds included", async () => {
+  const { canonicalConstraintDict } = await import("../src/crypto.js");
+  const dict = canonicalConstraintDict({
+    type: "geo_bbox", min_lat: -0, max_lat: 1, min_lon: -0, max_lon: 1, min_alt_m: -0, max_alt_m: 5,
+  });
+  assert.equal(
+    new TextDecoder().decode(canonicalJSON(dict)),
+    '{"max_alt_m":5,"max_lat":1,"max_lon":1,"min_alt_m":0,"min_lat":0,"min_lon":0,"type":"geo_bbox"}',
+  );
+});
+
+test("context hash presence follows Go", () => {
+  const empty = verifierContextHash({});
+  // Latitude without longitude is no location; a currency without an amount is no amount.
+  assert.deepEqual(verifierContextHash({ current_lat: 12.5 }), empty);
+  assert.deepEqual(verifierContextHash({ requested_currency: "USD" }), empty);
+  assert.deepEqual(verifierContextHash({ current_alt_m: 30 }), empty);
+});
+
+test("max_rate refuses NaN, infinity and non-numbers with one message", async () => {
+  const { evaluateConstraints } = await import("../src/constraints.js");
+  const cert = { cert_id: "cert", constraints: [{ type: "max_rate", count: 5, window_s: 60 }] } as never;
+  for (const bad of [NaN, Infinity, null, "3", true]) {
+    const got = await evaluateConstraints(cert, { invocations_in_window: () => bad as number }, 0);
+    assert.equal(got, "constraint[0] (max_rate): constraint_unverifiable: rate counter returned an invalid count", String(bad));
+  }
+  const neg = await evaluateConstraints(cert, { invocations_in_window: () => -1.5 }, 0);
+  assert.equal(neg, "constraint[0] (max_rate): constraint_unverifiable: rate counter returned negative count -1.5");
+});

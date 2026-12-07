@@ -23,16 +23,17 @@ interchangeable in verification.
 from __future__ import annotations
 
 import hmac as stdlib_hmac
+import math
 import os
 from functools import lru_cache
 from hashlib import sha256
-from typing import Optional
+from typing import Any, Optional
 
 from cryptography.hazmat.primitives.asymmetric import ed25519
 from pqcrypto.sign import ml_dsa_65
 
 from . import _ed25519_strict
-from .canonical import canonical_json, hex_encode
+from .canonical import canonical_json, hex_encode, to_binary64
 from .resource_path import (
     is_canonical_constraint_type,
     validate_params_value,
@@ -897,21 +898,27 @@ def verifier_context_hash(ctx: Optional[VerifierContext]) -> bytes:
     # As in Go, a field is hashed only when its presence flag holds (the
     # location fields need both lat and lon; the currency needs an amount);
     # otherwise it is 0 or "". Numbers are hashed as binary64, like every
-    # other SDK; a NaN or infinity makes canonical_json raise ValueError, as
-    # Go's encoder fails.
+    # other SDK, read the same way as in constraint evaluation: a bool or
+    # non-number, NaN or infinity raises ValueError, as Go's encoder fails.
     has_location = c.current_lat is not None and c.current_lon is not None
     has_speed = c.current_speed_mps is not None
     has_amount = c.requested_amount is not None
+    def num(name: str, x: Any) -> float:
+        v = to_binary64(x)
+        if v is None or not math.isfinite(v):
+            raise ValueError(f"verifier context {name}: must be a finite number")
+        return v
+
     alt = c.current_alt_m if c.current_alt_m is not None else 0.0
     signable = {
-        "current_alt_m": float(alt) if has_location else 0.0,
-        "current_lat": float(c.current_lat) if has_location else 0.0,
-        "current_lon": float(c.current_lon) if has_location else 0.0,
-        "current_speed_mps": float(c.current_speed_mps) if has_speed else 0.0,
+        "current_alt_m": num("current_alt_m", alt) if has_location else 0.0,
+        "current_lat": num("current_lat", c.current_lat) if has_location else 0.0,
+        "current_lon": num("current_lon", c.current_lon) if has_location else 0.0,
+        "current_speed_mps": num("current_speed_mps", c.current_speed_mps) if has_speed else 0.0,
         "has_amount": has_amount,
         "has_location": has_location,
         "has_speed": has_speed,
-        "requested_amount": float(c.requested_amount) if has_amount else 0.0,
+        "requested_amount": num("requested_amount", c.requested_amount) if has_amount else 0.0,
         "requested_currency": (c.requested_currency or "") if has_amount else "",
     }
     return sha256(canonical_json(signable)).digest()

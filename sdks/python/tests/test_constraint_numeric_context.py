@@ -113,9 +113,43 @@ def test_max_rate_refuses_nan_and_non_numbers():
     from decimal import Decimal as D
 
     rate = Constraint(type="max_rate", count=5, window_s=60)
-    for bad in (float("nan"), D("NaN"), None, "3", True):
+    for bad in (float("nan"), D("NaN"), D("sNaN"), float("inf"), None, "3", True):
         ctx = VerifierContext(invocations_in_window=lambda _c, _w, v=bad: v)
         got = ev(rate, ctx)
-        assert got is not None and got.startswith("constraint_unverifiable: rate counter returned"), (bad, got)
+        assert got == "constraint_unverifiable: rate counter returned an invalid count", (bad, got)
     ok = VerifierContext(invocations_in_window=lambda _c, _w: 4)
     assert ev(rate, ok) is None
+
+
+def test_max_rate_prints_counts_like_the_other_sdks():
+    rate = Constraint(type="max_rate", count=5, window_s=60)
+    over = VerifierContext(invocations_in_window=lambda _c, _w: 5.0)
+    assert ev(rate, over) == "rate limit exceeded: 5 invocations in last 60s (max 5)"
+    neg = VerifierContext(invocations_in_window=lambda _c, _w: -1.5)
+    assert ev(rate, neg) == "constraint_unverifiable: rate counter returned negative count -1.5"
+
+
+def test_context_hash_reads_numbers_like_constraint_evaluation():
+    from ratify_protocol.crypto import verifier_context_hash
+
+    # Exact types hash as the binary64 value the other SDKs hold.
+    assert verifier_context_hash(VerifierContext(current_speed_mps=Decimal("2.5"))) == verifier_context_hash(
+        VerifierContext(current_speed_mps=2.5)
+    )
+    # Not numbers, or not finite: refused, never coerced or raised as another error.
+    for bad in ("12.5", True, D_SNAN, float("nan"), 10**400):
+        with pytest.raises(ValueError):
+            verifier_context_hash(VerifierContext(current_speed_mps=bad))
+
+
+def test_context_hash_presence_follows_go():
+    from ratify_protocol.crypto import verifier_context_hash
+
+    empty = verifier_context_hash(VerifierContext())
+    # Latitude without longitude is no location; a currency without an amount is no amount.
+    assert verifier_context_hash(VerifierContext(current_lat=12.5)) == empty
+    assert verifier_context_hash(VerifierContext(requested_currency="USD")) == empty
+    assert verifier_context_hash(VerifierContext(current_alt_m=30.0)) == empty
+
+
+D_SNAN = Decimal("sNaN")

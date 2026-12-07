@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from .canonical import _encode_float, to_binary64
 from .resource_path import normalize_resource_path, resource_path_matches
 from .types import (
     MAX_IDENTIFIER_LENGTH_BYTES,
@@ -236,16 +237,18 @@ def _evaluate_constraint(
         # Fail closed rather than read it as "no invocations". NaN and
         # non-numbers are refused the same way (as TypeScript does): NaN
         # compares false against every bound and would otherwise pass.
-        if (
-            isinstance(got, bool)
-            or not isinstance(got, (numbers.Real, decimal.Decimal))
-            or got != got  # NaN, including Decimal("NaN")
-            or got < 0
-        ):
-            shown = "NaN" if isinstance(got, (float, decimal.Decimal)) and got != got else got
+        # NaN, infinity and non-numbers are refused too (as in TypeScript):
+        # NaN compares false against the limit and would otherwise pass.
+        # The count is read as binary64 without comparisons that can raise
+        # (Decimal("sNaN") traps on ==), and printed as the other SDKs do.
+        n = to_binary64(got)
+        if n is None or not math.isfinite(n):
+            return "constraint_unverifiable: rate counter returned an invalid count"
+        shown = str(got) if isinstance(got, int) else _encode_float(n)
+        if n < 0:
             return f"constraint_unverifiable: rate counter returned negative count {shown}"
-        if got >= c.count:
-            return f"rate limit exceeded: {got} invocations in last {c.window_s}s (max {c.count})"
+        if n >= c.count:
+            return f"rate limit exceeded: {shown} invocations in last {c.window_s}s (max {c.count})"
         return None
 
     # Sentinel prefix lets verify.py route to identity_status=constraint_unknown.
@@ -345,14 +348,8 @@ def _as_binary64(x: Any) -> Any:
     value too large for a float becomes infinity and is then refused.
     Anything that is not a number (bool, str, None) is returned unchanged
     for the validity checks to refuse or treat as absent."""
-    if isinstance(x, bool) or not isinstance(x, (numbers.Real, decimal.Decimal)):
-        return x
-    try:
-        return float(x)
-    except OverflowError:
-        return -math.inf if x < 0 else math.inf
-    except (ValueError, decimal.InvalidOperation):  # Decimal('sNaN')
-        return math.nan
+    v = to_binary64(x)
+    return x if v is None else v
 
 
 def _as_binary64_context(ctx: VerifierContext) -> VerifierContext:

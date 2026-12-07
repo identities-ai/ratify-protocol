@@ -391,9 +391,10 @@ fn v2c_verifier_ordering_builtin_standard_profiles() {
 /// outcome (constraint_unverifiable), or a slow evaluator could allow.
 /// SPEC-v2 §6.2 reports the first failing step, and bounded decode (step 1)
 /// comes before configuration (step 2). The C ABI cannot hand a namespace
-/// containing U+0000 to its callbacks, and it builds the context policy from
-/// the request, so both are step-2 failures it detects while reading the
-/// request. They must still be preflight outcomes reported after decode,
+/// containing U+0000 to its callbacks, it builds the context policy from
+/// the request, and it reads a request context that sets has_amount without
+/// an amount (SPEC-v2 §5.2), so all three are step-2 failures it detects
+/// while reading the request. They must still be preflight outcomes reported after decode,
 /// never a failed call, and no callback may run.
 #[test]
 fn v2c_request_configuration_failures_are_reported_after_decode() {
@@ -410,8 +411,11 @@ fn v2c_request_configuration_failures_are_reported_after_decode() {
     };
     let bad_policy = |v: &mut Value| v["context_policy"]["profile"] = "".into();
     let no_challenge = |v: &mut Value| v["expected_challenge"] = Value::Null;
+    let missing_amount = |v: &mut Value| {
+        v["request_context"] = serde_json::json!({"has_amount": true, "requested_currency": "USD"});
+    };
     type Edit<'a> = &'a dyn Fn(&mut Value);
-    let cases: [(&str, Vec<Edit>, &[u8], &str); 7] = [
+    let cases: [(&str, Vec<Edit>, &[u8], &str); 10] = [
         ("nul namespace, malformed bundle", vec![&nul_namespace], &truncated, "malformed"),
         ("nul namespace", vec![&nul_namespace], &valid, "configuration_invalid"),
         // A configured bound precedes the challenge record within step 2.
@@ -421,6 +425,10 @@ fn v2c_request_configuration_failures_are_reported_after_decode() {
         // The challenge record precedes the context policy within step 2.
         ("invalid policy, no challenge", vec![&bad_policy, &no_challenge], &valid, "expected_challenge_unavailable"),
         ("nul namespace and invalid policy", vec![&nul_namespace, &bad_policy], &valid, "configuration_invalid"),
+        ("missing amount, malformed bundle", vec![&missing_amount], &truncated, "malformed"),
+        ("missing amount", vec![&missing_amount], &valid, "configuration_invalid"),
+        // The request context is validated with the configured bounds.
+        ("missing amount, no challenge", vec![&missing_amount, &no_challenge], &valid, "configuration_invalid"),
     ];
     let mut failures = Vec::new();
     for (name, edits, bundle, class) in cases {

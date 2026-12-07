@@ -158,3 +158,23 @@ def test_days_from_civil_normalizes_like_go():
     assert c2.days_from_civil_v2(1970, 1, 1) == 0
     assert c2.days_from_civil_v2(2027, 1, 32) == c2.days_from_civil_v2(2027, 2, 1)
     assert c2.days_from_civil_v2(2027, 13, 1) == c2.days_from_civil_v2(2028, 1, 1)
+
+
+def test_has_amount_without_amount_is_configuration_invalid():
+    # SPEC-v2 §5.2: amount and currency are supplied together, and a
+    # max_amount constraint never passes by omission. An absent amount must
+    # not be read as 0 (which would pass any limit), so the request is
+    # rejected before claim.
+    from ratify_protocol.v2.errors_v2 import V2Error, V2ErrorClass
+    from ratify_protocol.v2.verify_v2 import _validate_v2_request_context
+
+    with pytest.raises(V2Error) as exc:
+        _validate_v2_request_context(ctx(has_amount=True, requested_currency="USD"))
+    assert exc.value.error_class == V2ErrorClass.CONFIGURATION_INVALID
+    assert "supplied together with has_amount" in str(exc.value)
+    # The evaluator never passes the constraint on an absent amount either.
+    limit = c2.ConstraintV2(type="max_amount", currency="USD", max_amount_micros=100_000_000)
+    assert outcome(limit, ctx(has_amount=True, requested_currency="USD")) == "unverifiable"
+    # An explicit zero is a real amount, and no amount at all is still valid.
+    _validate_v2_request_context(ctx(has_amount=True, requested_amount_micros=0, requested_currency="USD"))
+    _validate_v2_request_context(ctx())

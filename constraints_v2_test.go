@@ -48,6 +48,23 @@ func TestConstraintV2CanonicalRoundTrip(t *testing.T) {
 	}
 }
 
+// A constraint decoded on its own with json.Unmarshal must apply the same
+// number model as the object decoders: otherwise a caller that decodes and
+// re-signs a constraint could accept params a verifier rejects.
+func TestConstraintV2UnmarshalRejectsNonCanonicalParamsNumbers(t *testing.T) {
+	for _, params := range []string{`{"a":-0}`, `{"a":1.0}`, `{"a":1e2}`} {
+		var c ConstraintV2
+		err := json.Unmarshal([]byte(`{"params":`+params+`,"type":"vendor.example"}`), &c)
+		if err == nil || V2ErrorClassOf(err) != V2ErrMalformed {
+			t.Fatalf("params %s: got %v, want malformed", params, err)
+		}
+	}
+	var c ConstraintV2
+	if err := json.Unmarshal([]byte(`{"params":{"a":100},"type":"vendor.example"}`), &c); err != nil {
+		t.Fatalf("integer params rejected: %v", err)
+	}
+}
+
 func TestEvaluateConstraintV2(t *testing.T) {
 	noon := time.Date(2026, 10, 21, 12, 0, 0, 0, time.UTC)
 	amount := ConstraintV2{Type: ConstraintMaxAmount, Currency: "USD", MaxAmountMicros: 10}

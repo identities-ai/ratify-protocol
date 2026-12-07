@@ -155,6 +155,13 @@ func (g *gen) certNegatives(n *negBuilder) {
 	constraint("constraint_max_rate_window_fraction", "max_rate window_s spelled 60.0", map[string]any{"type": "max_rate", "count": num(1), "window_s": json.Number("60.0")})
 	constraint("constraint_time_window_hour_24", "time_window start is 24:00", map[string]any{"type": "time_window", "start": "24:00", "end": "23:59", "tz": "UTC"})
 	constraint("constraint_time_window_single_digit_hour", "time_window start is 9:00", map[string]any{"type": "time_window", "start": "9:00", "end": "17:00", "tz": "UTC"})
+	// HH:MM is exactly five ASCII bytes with two ASCII digits on each side of
+	// the colon. Lenient integer parsers accept each of these spellings.
+	constraint("constraint_time_window_signed_hour", "time_window start is +9:00", map[string]any{"type": "time_window", "start": "+9:00", "end": "17:00", "tz": "UTC"})
+	constraint("constraint_time_window_fullwidth_digit", "time_window start is \uff10\uff19:00 (full-width digits)", map[string]any{"type": "time_window", "start": "\uff10\uff19:00", "end": "17:00", "tz": "UTC"})
+	constraint("constraint_time_window_non_digit_byte", "time_window end is 1/:00", map[string]any{"type": "time_window", "start": "09:00", "end": "1/:00", "tz": "UTC"})
+	constraint("constraint_time_window_leading_space", "time_window start is \" 9:00\"", map[string]any{"type": "time_window", "start": " 9:00", "end": "17:00", "tz": "UTC"})
+	constraint("constraint_time_window_trailing_dot", "time_window end is 9.:00", map[string]any{"type": "time_window", "start": "08:00", "end": "9.:00", "tz": "UTC"})
 	constraint("constraint_time_window_empty_tz", "time_window tz is empty", map[string]any{"type": "time_window", "start": "09:00", "end": "17:00", "tz": ""})
 	constraint("constraint_time_window_tz_dotdot_segment", "time_window tz has a .. segment", map[string]any{"type": "time_window", "start": "09:00", "end": "17:00", "tz": "../etc/localtime"})
 	constraint("constraint_time_window_tz_65_bytes", "time_window tz is 65 bytes", map[string]any{"type": "time_window", "start": "09:00", "end": "17:00", "tz": strings.Repeat("A", 65)})
@@ -173,6 +180,11 @@ func (g *gen) certNegatives(n *negBuilder) {
 	constraint("constraint_geo_bbox_v1_members", "geo_bbox (unregistered in v2) carries v1 members", map[string]any{"type": "geo_bbox", "min_lat": num(0), "min_lon": num(0), "max_lat": num(1), "max_lon": num(1)})
 	constraint("constraint_max_speed_v1_member", "max_speed_mps (unregistered in v2) carries max_mps", map[string]any{"type": "max_speed_mps", "max_mps": num(3)})
 	constraint("constraint_unregistered_params_float", "unregistered constraint params carry a float", map[string]any{"type": "geo_circle", "params": map[string]any{"lat": json.Number("0.5")}})
+	// Extension params use the same integer-only number model as every other
+	// member: -0, an integral fraction, and an exponent are all malformed.
+	constraint("constraint_unregistered_params_negative_zero", "unregistered constraint params carry -0", map[string]any{"type": "vendor.example", "params": map[string]any{"a": json.Number("-0")}})
+	constraint("constraint_unregistered_params_integral_fraction", "unregistered constraint params carry 1.0", map[string]any{"type": "vendor.example", "params": map[string]any{"a": json.Number("1.0")}})
+	constraint("constraint_unregistered_params_exponent", "unregistered constraint params carry 1e2", map[string]any{"type": "vendor.example", "params": map[string]any{"a": json.Number("1e2")}})
 	constraint("constraint_unregistered_params_not_object", "unregistered constraint params is an array", map[string]any{"type": "vendor.example", "params": []any{}})
 	// SPEC-v2 §5.2: params, when present on an extension constraint, is a
 	// JSON object; any other JSON type is malformed before claim.

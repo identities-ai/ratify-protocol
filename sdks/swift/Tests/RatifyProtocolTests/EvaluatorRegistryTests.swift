@@ -20,4 +20,16 @@ final class EvaluatorRegistryTests: XCTestCase {
         XCTAssertThrowsError(try ConstraintEvaluatorRegistry(timeoutMilliseconds: 0, registrations: [entry]))
         XCTAssertThrowsError(try ConstraintEvaluatorRegistry(timeoutMilliseconds: 100, registrations: [entry, entry]))
     }
+
+    /// SPEC-v2 §5.2: with hasAmount the amount must be supplied; an omitted
+    /// amount is configuration_invalid, never read as 0.
+    func testHasAmountRequiresAnAmount() throws {
+        XCTAssertThrowsError(try Ratify.validateRequestContext(
+            ConstraintContext(requestedCurrency: "USD", hasAmount: true))) { error in
+            XCTAssertEqual((error as? RatifyError)?.errorClass, .configurationInvalid)
+        }
+        XCTAssertNoThrow(try Ratify.validateRequestContext(
+            ConstraintContext(requestedAmountMicros: 0, requestedCurrency: "USD", hasAmount: true)))
+        XCTAssertNoThrow(try Ratify.validateRequestContext(ConstraintContext()))
+    }
 }

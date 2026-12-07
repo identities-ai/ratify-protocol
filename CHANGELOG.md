@@ -148,12 +148,17 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
 - Release and CI builds use Go 1.27.4, which fixes a `net/http` server crash
   (GO-2026-6859) reachable from the `ratify-verifier` HTTP server.
 - **Go: `github.com/cloudflare/circl` 1.6.3 to 1.6.5, `golang.org/x/sys`
-  0.28.0 to 0.47.0.** circl 1.6.5 makes its exact signature-length check
+  0.28.0 to 0.50.0.** circl 1.6.5 makes its exact signature-length check
   unconditional; ML-DSA-65 already had it in 1.6.3, and the Go SDK checks the
-  exact length itself before verifying, so no result changes. x/sys 0.47.0 contains the fix for
-  GO-2026-5024 (Windows only, in a function the SDK does not call) and is the
-  newest release that keeps the module's Go 1.25 minimum. The `go` directive
-  now reads `go 1.25.0`, as circl 1.6.5 requires.
+  exact length itself before verifying, so no result changes. x/sys 0.50.0
+  contains the fix for GO-2026-5024 (Windows only, in a function the SDK
+  does not call).
+- **Go: the module now requires Go 1.26 or newer** (the `go` directive reads
+  `go 1.26.0`, was `go 1.25.0`). The Go project supports only its two newest
+  releases, 1.27 and 1.26, and current `golang.org/x/sys` requires 1.26.
+  This is a support-policy change, not a security fix: users on Go 1.25
+  must upgrade their toolchain. CI runs the Go suite on Go 1.26 as well as
+  1.27.
 - **TypeScript: `@noble/ed25519` 2.3 to 3.2, `@noble/hashes` 1.8 to 2.4,
   `@noble/post-quantum` 0.6.1 to 0.7.1.** The public API and the published
   type declarations are unchanged. Supported runtimes are unchanged too: the

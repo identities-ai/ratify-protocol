@@ -193,7 +193,16 @@ pub fn es_number(n: f64) -> String {
         .chars()
         .filter(|c| *c != '.')
         .count();
-    let sci = format!("{:.*e}", sig - 1, n.abs());
+    let rounded = format!("{:.*e}", sig - 1, n.abs());
+    // Next to a power of two the round-trip interval is lopsided, and the
+    // nearest decimal of that length can fall outside it. ECMAScript only
+    // chooses among strings that round-trip, so keep the shortest printer's
+    // string in that case.
+    let sci = if rounded.parse::<f64>() == Ok(n.abs()) {
+        rounded
+    } else {
+        shortest
+    };
     let (mantissa, exp) = sci.split_once('e').expect("LowerExp has an exponent");
     let exp: i32 = exp.parse().expect("LowerExp exponent is an integer");
     let digits: String = mantissa.chars().filter(|c| *c != '.').collect();

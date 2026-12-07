@@ -266,9 +266,14 @@ fn evaluate_constraint(
             let amount = ctx.requested_amount.ok_or_else(|| {
                 "constraint_unverifiable: no requested amount in context".to_string()
             })?;
-            let req_ccy = ctx.requested_currency.as_deref().ok_or_else(|| {
-                "constraint_unverifiable: no requested currency in context".to_string()
-            })?;
+            // An empty currency is absent, as in Go, where "" is the zero value.
+            let req_ccy = ctx
+                .requested_currency
+                .as_deref()
+                .filter(|c| !c.is_empty())
+                .ok_or_else(|| {
+                    "constraint_unverifiable: no requested currency in context".to_string()
+                })?;
             if !c.max_amount.is_finite() {
                 return Err(non_finite_params(&c.kind));
             }

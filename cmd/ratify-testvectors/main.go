@@ -3256,6 +3256,18 @@ var fixtureGenerators = []func() *fixture{
 	genTimeWindowBadStartLeadingSpace,
 	genTimeWindowBadStartTrailingDot,
 	genConstraintCanonicalNumbers,
+	genConstraintMaxAmountMissingCurrency,
+	genConstraintMaxAmountAtCapAccept,
+	genConstraintMaxAmountRoundingTieDenied,
+	genConstraintMaxSpeedAtCapAccept,
+	genConstraintMaxSpeedNegativeZeroAccept,
+	genConstraintMaxSpeedHugeDenied,
+	genConstraintGeoBBoxNegativeAltitudeAccept,
+	genConstraintGeoCircleLongitudeOutOfRangeDenied,
+	genTimeWindowBadEndHour24,
+	genTimeWindowBadEndMinute60,
+	genTimeWindowBadEndTrailingSpace,
+	genTimeWindowBadStartAndUnknownZone,
 	genTransactionReceiptTwoPartyValid,
 	genRejectTransactionReceiptMissingPartySignature,
 	genRejectTransactionReceiptPartyTampered,
@@ -3550,4 +3562,135 @@ func genConstraintCanonicalNumbers() *fixture {
 		panic(name + ": reference verifier must accept: " + fx.Expected.VerifyResult.ErrorReason)
 	}
 	return fx
+}
+
+// ============================================================================
+// Boundaries, presence and error text (cross-SDK agreement)
+// ============================================================================
+
+// buildExpectFixture builds a one-constraint fixture and checks the reference
+// verdict: wantStatus "" means the bundle must be accepted; otherwise the
+// identity_status must match and error_reason must end with wantSuffix.
+func buildExpectFixture(name, desc, certID, scope string, c ratify.Constraint, ctx ratify.VerifierContext, capture *verifierContextInput, wantStatus, wantSuffix string) *fixture {
+	human := newEntity("human_root", 0x01)
+	agent := newEntity("agent", 0x02)
+	cert := buildCertWithConstraints(certID, human, agent, []string{scope},
+		[]ratify.Constraint{c}, fixtureIssuedAt, fixtureExpiresAt)
+	bundle := buildBundle(agent, []ratify.DelegationCert{cert}, deterministicChallenge(name), fixtureNow)
+	fx := buildConstraintFixture(name, desc, []entity{human, agent},
+		[]ratify.DelegationCert{cert}, &bundle,
+		ratify.VerifyOptions{RequiredScope: scope, Now: unixTime(fixtureNow), Context: ctx}, capture)
+	got := fx.Expected.VerifyResult
+	switch {
+	case wantStatus == "" && got.Valid:
+	case wantStatus != "" && !got.Valid && got.IdentityStatus == wantStatus && strings.HasSuffix(got.ErrorReason, wantSuffix):
+	default:
+		panic(fmt.Errorf("%s: reference verifier returned valid=%v %s %q", name, got.Valid, got.IdentityStatus, got.ErrorReason))
+	}
+	return fx
+}
+
+func genConstraintMaxAmountMissingCurrency() *fixture {
+	ctx := ratify.VerifierContext{RequestedAmount: 50, HasAmount: true}
+	return buildExpectFixture("constraint_max_amount_missing_currency",
+		"max_amount 100 USD; the context has an amount but no currency. The currency is absent context: constraint_unverifiable.",
+		"00000000-0000-0000-0000-000000000084", ratify.ScopeTransactPurchase, amountUSD100, ctx,
+		&verifierContextInput{RequestedAmount: f64(50)},
+		ratify.IdentityStatusConstraintUnverifiable, "no requested currency in context")
+}
+
+func genConstraintMaxAmountAtCapAccept() *fixture {
+	ctx := ratify.VerifierContext{RequestedAmount: 100, RequestedCurrency: "USD", HasAmount: true}
+	return buildExpectFixture("constraint_max_amount_at_cap_accept",
+		"max_amount 100 USD; requested exactly 100 USD. The cap is inclusive: accepted.",
+		"00000000-0000-0000-0000-000000000085", ratify.ScopeTransactPurchase, amountUSD100, ctx,
+		&verifierContextInput{RequestedAmount: f64(100), RequestedCurrency: "USD"}, "", "")
+}
+
+func genConstraintMaxAmountRoundingTieDenied() *fixture {
+	c := ratify.Constraint{Type: ratify.ConstraintMaxAmount, MaxAmount: 1.115, Currency: "USD"}
+	ctx := ratify.VerifierContext{RequestedAmount: 1.125, RequestedCurrency: "USD", HasAmount: true}
+	return buildExpectFixture("constraint_max_amount_rounding_tie_denied",
+		"max_amount 1.115 USD; requested 1.125 USD is over the cap. 1.125 is an exact binary tie at two decimals: "+
+			"error_reason rounds it half to even (1.12), as Go, Python and Rust format it.",
+		"00000000-0000-0000-0000-000000000086", ratify.ScopeTransactPurchase, c, ctx,
+		&verifierContextInput{RequestedAmount: f64(1.125), RequestedCurrency: "USD"},
+		ratify.IdentityStatusConstraintDenied, "amount 1.12 USD exceeds max 1.11 USD")
+}
+
+func genConstraintMaxSpeedAtCapAccept() *fixture {
+	ctx := ratify.VerifierContext{CurrentSpeedMps: 10, HasSpeed: true}
+	return buildExpectFixture("constraint_max_speed_mps_at_cap_accept",
+		"max_speed_mps 10; current speed exactly 10. The cap is inclusive: accepted.",
+		"00000000-0000-0000-0000-000000000087", ratify.ScopeVehicleOperate, speed10, ctx,
+		&verifierContextInput{CurrentSpeedMps: f64(10)}, "", "")
+}
+
+func genConstraintMaxSpeedNegativeZeroAccept() *fixture {
+	negZero := math.Copysign(0, -1)
+	ctx := ratify.VerifierContext{CurrentSpeedMps: negZero, HasSpeed: true}
+	return buildExpectFixture("constraint_max_speed_mps_negative_zero_accept",
+		"max_speed_mps 10; current speed is -0, which is zero, not negative: accepted.",
+		"00000000-0000-0000-0000-000000000088", ratify.ScopeVehicleOperate, speed10, ctx,
+		&verifierContextInput{CurrentSpeedMps: f64(negZero)}, "", "")
+}
+
+func genConstraintMaxSpeedHugeDenied() *fixture {
+	ctx := ratify.VerifierContext{CurrentSpeedMps: 2.5e21, HasSpeed: true}
+	return buildExpectFixture("constraint_max_speed_mps_huge_denied",
+		"max_speed_mps 10; current speed 2.5e21. Denied, and error_reason writes the speed in fixed notation in every SDK.",
+		"00000000-0000-0000-0000-000000000089", ratify.ScopeVehicleOperate, speed10, ctx,
+		&verifierContextInput{CurrentSpeedMps: f64(2.5e21)},
+		ratify.IdentityStatusConstraintDenied, "speed 2500000000000000000000.00mps exceeds max 10.00mps")
+}
+
+func genConstraintGeoBBoxNegativeAltitudeAccept() *fixture {
+	c := bboxMedellin
+	c.MinAltM, c.MaxAltM = -50, 120
+	ctx := ratify.VerifierContext{CurrentLat: 6.25, CurrentLon: -75.75, CurrentAltM: -10, HasLocation: true}
+	return buildExpectFixture("constraint_geo_bbox_negative_altitude_accept",
+		"geo_bbox with altitude bounds [-50, 120] m; altitude -10 m (below sea level) is a valid value inside the bounds: accepted.",
+		"00000000-0000-0000-0000-00000000008a", ratify.ScopeVehicleOperate, c, ctx,
+		&verifierContextInput{CurrentLat: f64(6.25), CurrentLon: f64(-75.75), CurrentAltM: f64(-10)}, "", "")
+}
+
+func genConstraintGeoCircleLongitudeOutOfRangeDenied() *fixture {
+	ctx := ratify.VerifierContext{CurrentLat: 6.25, CurrentLon: 284.44, HasLocation: true}
+	return buildExpectFixture("constraint_geo_circle_longitude_out_of_range_denied",
+		"geo_circle 1 km around Medellin; longitude 284.44 is -75.56 plus 360, which the periodic haversine formula "+
+			"would place inside. Out of [-180, 180]: constraint_denied.",
+		"00000000-0000-0000-0000-00000000008b", ratify.ScopeVehicleOperate, circleMed, ctx,
+		&verifierContextInput{CurrentLat: f64(6.25), CurrentLon: f64(284.44)},
+		ratify.IdentityStatusConstraintDenied, "invalid current location: latitude must be within [-90, 90] and longitude within [-180, 180]")
+}
+
+func timeWindowFixture(name, desc, certID, start, end, tz, wantSuffix string) *fixture {
+	c := ratify.Constraint{Type: ratify.ConstraintTimeWindow, Start: start, End: end, TZ: tz}
+	return buildExpectFixture(name, desc, certID, ratify.ScopeInfrastructureMonitor, c,
+		ratify.VerifierContext{}, &verifierContextInput{}, ratify.IdentityStatusConstraintDenied, wantSuffix)
+}
+
+func genTimeWindowBadEndHour24() *fixture {
+	return timeWindowFixture("constraint_time_window_bad_end_hour_24",
+		"time_window end \"24:00\": hours run 00-23. constraint_denied.",
+		"00000000-0000-0000-0000-00000000008c", "09:00", "24:00", "UTC", "bad end time: 24:00")
+}
+
+func genTimeWindowBadEndMinute60() *fixture {
+	return timeWindowFixture("constraint_time_window_bad_end_minute_60",
+		"time_window end \"09:60\": minutes run 00-59. constraint_denied.",
+		"00000000-0000-0000-0000-00000000008d", "09:00", "09:60", "UTC", "bad end time: 09:60")
+}
+
+func genTimeWindowBadEndTrailingSpace() *fixture {
+	return timeWindowFixture("constraint_time_window_bad_end_trailing_space",
+		"time_window end \"17:00 \" has a trailing space. constraint_denied.",
+		"00000000-0000-0000-0000-00000000008e", "09:00", "17:00 ", "UTC", "bad end time: 17:00 ")
+}
+
+func genTimeWindowBadStartAndUnknownZone() *fixture {
+	return timeWindowFixture("constraint_time_window_bad_start_and_unknown_zone",
+		"time_window with a bad start and a zone that is not an IANA name. Every SDK checks start, end, then zone, "+
+			"so the start is reported.",
+		"00000000-0000-0000-0000-00000000008f", "+9:00", "17:00", "Mars/Olympus", "bad start time: +9:00")
 }

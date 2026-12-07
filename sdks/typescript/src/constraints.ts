@@ -121,7 +121,7 @@ function evaluateConstraint(
       if (!validLocation(ctx.current_lat, ctx.current_lon)) return INVALID_LOCATION;
       const d = haversineMeters(ctx.current_lat, ctx.current_lon, c.lat, c.lon);
       if (!(d <= c.radius_m)) {
-        return `outside allowed radius: ${d.toFixed(1)}m > ${c.radius_m.toFixed(1)}m`;
+        return `outside allowed radius: ${fmtFixed(d, 1)}m > ${fmtFixed(c.radius_m, 1)}m`;
       }
       return null;
     }
@@ -168,7 +168,7 @@ function evaluateConstraint(
       // slipped past validation (NaN compares false) is denied.
       // Format mirrors Go's %.6f — cross-SDK error_reason parity requires it.
       if (!(ctx.current_lat >= c.min_lat && ctx.current_lat <= c.max_lat)) {
-        return `latitude ${ctx.current_lat.toFixed(6)} outside [${c.min_lat.toFixed(6)}, ${c.max_lat.toFixed(6)}]`;
+        return `latitude ${fmtFixed(ctx.current_lat, 6)} outside [${fmtFixed(c.min_lat, 6)}, ${fmtFixed(c.max_lat, 6)}]`;
       }
       // Anti-meridian-aware longitude check (SPEC §5.7.2).
       //   min_lon <= max_lon → ordinary bbox, lon must be in [min_lon, max_lon]
@@ -177,11 +177,11 @@ function evaluateConstraint(
       //     — inside iff lon >= min_lon OR lon <= max_lon.
       if (c.min_lon <= c.max_lon) {
         if (!(ctx.current_lon >= c.min_lon && ctx.current_lon <= c.max_lon)) {
-          return `longitude ${ctx.current_lon.toFixed(6)} outside [${c.min_lon.toFixed(6)}, ${c.max_lon.toFixed(6)}]`;
+          return `longitude ${fmtFixed(ctx.current_lon, 6)} outside [${fmtFixed(c.min_lon, 6)}, ${fmtFixed(c.max_lon, 6)}]`;
         }
       } else {
         if (!(ctx.current_lon >= c.min_lon || ctx.current_lon <= c.max_lon)) {
-          return `longitude ${ctx.current_lon.toFixed(6)} outside wrapped [${c.min_lon.toFixed(6)}, ${c.max_lon.toFixed(6)}]`;
+          return `longitude ${fmtFixed(ctx.current_lon, 6)} outside wrapped [${fmtFixed(c.min_lon, 6)}, ${fmtFixed(c.max_lon, 6)}]`;
         }
       }
       const hasAlt = (c.min_alt_m ?? 0) !== 0 || (c.max_alt_m ?? 0) !== 0;
@@ -192,7 +192,7 @@ function evaluateConstraint(
         }
         if (!allFinite(alt)) return INVALID_ALTITUDE;
         if (!(alt >= (c.min_alt_m ?? 0) && alt <= (c.max_alt_m ?? 0))) {
-          return `altitude ${alt.toFixed(1)}m outside [${(c.min_alt_m ?? 0).toFixed(1)}m, ${(c.max_alt_m ?? 0).toFixed(1)}m]`;
+          return `altitude ${fmtFixed(alt, 1)}m outside [${fmtFixed((c.min_alt_m ?? 0), 1)}m, ${fmtFixed((c.max_alt_m ?? 0), 1)}m]`;
         }
       }
       return null;
@@ -251,17 +251,17 @@ function evaluateConstraint(
       if (!allFinite(c.max_mps)) return nonFiniteParams(c.type);
       if (!(allFinite(ctx.current_speed_mps) && ctx.current_speed_mps >= 0)) return INVALID_SPEED;
       if (!(ctx.current_speed_mps <= c.max_mps)) {
-        return `speed ${ctx.current_speed_mps.toFixed(2)}mps exceeds max ${c.max_mps.toFixed(2)}mps`;
+        return `speed ${fmtFixed(ctx.current_speed_mps, 2)}mps exceeds max ${fmtFixed(c.max_mps, 2)}mps`;
       }
       return null;
     }
 
     case "max_amount": {
-      if (
-        ctx.requested_amount === undefined ||
-        ctx.requested_currency === undefined
-      ) {
+      if (ctx.requested_amount === undefined) {
         return "constraint_unverifiable: no requested amount in context";
+      }
+      if (ctx.requested_currency === undefined || ctx.requested_currency === "") {
+        return "constraint_unverifiable: no requested currency in context";
       }
       if (c.max_amount === undefined || !c.currency) {
         return "malformed max_amount: max_amount/currency required";
@@ -272,7 +272,7 @@ function evaluateConstraint(
         return `currency mismatch: requested "${ctx.requested_currency}", constraint "${c.currency}"`;
       }
       if (!(ctx.requested_amount <= c.max_amount)) {
-        return `amount ${ctx.requested_amount.toFixed(2)} ${ctx.requested_currency} exceeds max ${c.max_amount.toFixed(2)} ${c.currency}`;
+        return `amount ${fmtFixed(ctx.requested_amount, 2)} ${ctx.requested_currency} exceeds max ${fmtFixed(c.max_amount, 2)} ${c.currency}`;
       }
       return null;
     }
@@ -316,6 +316,36 @@ const INVALID_LOCATION =
 const INVALID_ALTITUDE = "invalid current altitude: must be a finite number";
 const INVALID_SPEED = "invalid current speed: must be a finite, non-negative number";
 const INVALID_AMOUNT = "invalid requested amount: must be a finite, non-negative number";
+
+// fmtFixed formats like Go's %.Nf (and Python and Rust): the exact binary
+// value rounded half to even, never an exponent. toFixed rounds an exact tie
+// up (1.125 -> "1.13" where Go gives "1.12") and switches to an exponent at
+// 1e21, so error_reason text diverged across SDKs.
+function fmtFixed(x: number, digits: number): string {
+  if (!Number.isFinite(x)) return String(x);
+  const neg = x < 0 || Object.is(x, -0);
+  const a = Math.abs(x);
+  // toFixed(100) is exact for |x| < 1e21; at or above that x is an integer.
+  const exact = a < 1e21 ? a.toFixed(100) : `${BigInt(a)}.`;
+  const [intPart, fracRaw = ""] = exact.split(".");
+  const frac = fracRaw.padEnd(digits + 1, "0");
+  let kept = intPart + frac.slice(0, digits);
+  const rest = frac.slice(digits);
+  const lastOdd = Number(kept.charAt(kept.length - 1)) % 2 === 1;
+  const first = rest.charAt(0);
+  const roundUp = first > "5" || (first === "5" && (/[1-9]/.test(rest.slice(1)) || lastOdd));
+  if (roundUp) {
+    const d = kept.split("");
+    let i = d.length - 1;
+    while (i >= 0 && d[i] === "9") d[i--] = "0";
+    if (i >= 0) d[i] = String(Number(d[i]) + 1);
+    else d.unshift("1");
+    kept = d.join("");
+  }
+  const ip = kept.slice(0, kept.length - digits);
+  const fp = kept.slice(kept.length - digits);
+  return (neg ? "-" : "") + (digits > 0 ? `${ip}.${fp}` : ip);
+}
 
 function nonFiniteParams(type: string): string {
   return `malformed ${type}: parameters must be finite numbers`;

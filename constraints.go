@@ -246,6 +246,9 @@ func evaluateConstraint(c Constraint, certID string, ctx VerifierContext, now ti
 		if !ctx.HasAmount {
 			return errConstraintUnverifiable("no requested amount in context")
 		}
+		if ctx.RequestedCurrency == "" {
+			return errConstraintUnverifiable("no requested currency in context")
+		}
 		if !allFinite(c.MaxAmount) {
 			return errNonFiniteParams(c.Type)
 		}

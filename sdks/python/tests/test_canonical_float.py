@@ -49,3 +49,14 @@ def test_wire_decoder_refuses_non_json_number_literals(literal):
 
     with pytest.raises(ValueError, match="not a JSON number"):
         _parse('{"max_amount": %s}' % literal)
+
+
+def test_independent_of_decimal_context():
+    # Canonical bytes must not depend on what the caller set in the decimal
+    # module's context.
+    from decimal import localcontext
+
+    with localcontext() as ctx:
+        ctx.prec = 3
+        assert _encode_float(1.23456789) == "1.23456789"
+        assert _encode_float(1e-7) == "1e-7"

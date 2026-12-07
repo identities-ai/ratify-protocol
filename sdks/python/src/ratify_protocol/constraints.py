@@ -5,6 +5,7 @@ cross-language conformance fails.
 """
 from __future__ import annotations
 
+import dataclasses
 import decimal
 import functools
 import importlib.resources
@@ -69,6 +70,7 @@ def _evaluate_constraint(
     now_sec: int,
 ) -> str | None:
     t = c.type
+    ctx = _as_binary64_context(ctx)
     if t == "resource_path":
         # SPEC §5.7.3. Absent context -> constraint_unverifiable; present but
         # unacceptable context (mismatch, invalid path) -> constraint_denied.
@@ -210,8 +212,10 @@ def _evaluate_constraint(
         return None
 
     if t == "max_amount":
-        if ctx.requested_amount is None or ctx.requested_currency is None:
+        if ctx.requested_amount is None:
             return "constraint_unverifiable: no requested amount in context"
+        if not ctx.requested_currency:
+            return "constraint_unverifiable: no requested currency in context"
         if not _all_finite(c.max_amount):
             return _non_finite_params(t)
         if not (_all_finite(ctx.requested_amount) and ctx.requested_amount >= 0):
@@ -316,6 +320,36 @@ _INVALID_LOCATION = (
 _INVALID_ALTITUDE = "invalid current altitude: must be a finite number"
 _INVALID_SPEED = "invalid current speed: must be a finite, non-negative number"
 _INVALID_AMOUNT = "invalid requested amount: must be a finite, non-negative number"
+
+
+_NUMERIC_CONTEXT_FIELDS = (
+    "current_lat",
+    "current_lon",
+    "current_alt_m",
+    "current_speed_mps",
+    "requested_amount",
+)
+
+
+def _as_binary64(x: Any) -> Any:
+    """A Decimal, Fraction or int becomes the float the other SDKs would
+    receive, so every check compares binary64 values exactly as they do. A
+    value too large for a float becomes infinity and is then refused.
+    Anything that is not a number (bool, str, None) is returned unchanged
+    for the validity checks to refuse or treat as absent."""
+    if isinstance(x, bool) or not isinstance(x, (numbers.Real, decimal.Decimal)):
+        return x
+    try:
+        return float(x)
+    except OverflowError:
+        return -math.inf if x < 0 else math.inf
+    except (ValueError, decimal.InvalidOperation):  # Decimal('sNaN')
+        return math.nan
+
+
+def _as_binary64_context(ctx: VerifierContext) -> VerifierContext:
+    changes = {f: _as_binary64(getattr(ctx, f)) for f in _NUMERIC_CONTEXT_FIELDS}
+    return dataclasses.replace(ctx, **changes)
 
 
 def _non_finite_params(t: str) -> str:

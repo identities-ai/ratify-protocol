@@ -18,7 +18,6 @@ from __future__ import annotations
 import base64
 import math
 from dataclasses import is_dataclass, fields
-from decimal import Decimal
 from typing import Any
 
 
@@ -82,11 +81,21 @@ def _encode_float(v: float) -> str:
     if v == 0:
         return "0"
     sign = "-" if v < 0 else ""
-    # repr() gives the shortest digits that round-trip; Decimal exposes them.
-    t = Decimal(repr(abs(v))).normalize().as_tuple()
-    digits = "".join(map(str, t.digits))
+    # repr() gives the shortest digits that round-trip (with ECMAScript's
+    # tie-breaking), as "123.456", "1e-05" or "1.5e+300". Read the digits
+    # and exponent from that string directly: decimal arithmetic would
+    # depend on the caller's decimal context.
+    r = repr(abs(v))
+    mantissa, _, exp_part = r.partition("e")
+    exp10 = int(exp_part) if exp_part else 0
+    int_part, _, frac_part = mantissa.partition(".")
+    raw = int_part + frac_part
+    exp10 -= len(frac_part)  # value = int(raw) x 10^exp10
+    stripped = raw.lstrip("0")
+    digits = stripped.rstrip("0")
+    exp10 += len(stripped) - len(digits)
     k = len(digits)
-    n = t.exponent + k  # value = 0.<digits> x 10^n
+    n = exp10 + k  # value = 0.<digits> x 10^n
     if k <= n <= 21:
         out = digits + "0" * (n - k)
     elif 0 < n <= 21:

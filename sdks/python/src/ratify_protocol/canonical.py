@@ -16,7 +16,9 @@ Rules:
 from __future__ import annotations
 
 import base64
+import math
 from dataclasses import is_dataclass, fields
+from decimal import Decimal
 from typing import Any
 
 
@@ -69,6 +71,35 @@ def canonical_json(value: Any) -> bytes:
     return text.encode("utf-8")
 
 
+def _encode_float(v: float) -> str:
+    """RFC 8785 number form (SPEC §6.1): ECMAScript Number::toString of the
+    shortest round-trip digits, the form Go and TypeScript produce. repr()
+    differs from it: repr(1e-05) is '1e-05' where the canonical form is
+    '0.00001', so a cert carrying such a constraint value failed signature
+    checks in the other SDKs. Negative zero is written as 0."""
+    if math.isnan(v) or math.isinf(v):
+        raise ValueError("canonical JSON: non-finite number")
+    if v == 0:
+        return "0"
+    sign = "-" if v < 0 else ""
+    # repr() gives the shortest digits that round-trip; Decimal exposes them.
+    t = Decimal(repr(abs(v))).normalize().as_tuple()
+    digits = "".join(map(str, t.digits))
+    k = len(digits)
+    n = t.exponent + k  # value = 0.<digits> x 10^n
+    if k <= n <= 21:
+        out = digits + "0" * (n - k)
+    elif 0 < n <= 21:
+        out = digits[:n] + "." + digits[n:]
+    elif -6 < n <= 0:
+        out = "0." + "0" * (-n) + digits
+    else:
+        e = n - 1
+        mantissa = digits[0] + ("." + digits[1:] if k > 1 else "")
+        out = mantissa + "e" + ("+" if e >= 0 else "-") + str(abs(e))
+    return sign + out
+
+
 def _encode(v: Any) -> str:
     if v is None or isinstance(v, _JsonNull):
         return "null"
@@ -79,10 +110,7 @@ def _encode(v: Any) -> str:
     if isinstance(v, int) and not isinstance(v, bool):
         return str(v)
     if isinstance(v, float):
-        # Shouldn't appear in v1 signable objects; fall back to repr-like
-        if v.is_integer():
-            return str(int(v))
-        return repr(v)
+        return _encode_float(v)
     if isinstance(v, str):
         return _encode_string(v)
     if isinstance(v, (bytes, bytearray)):

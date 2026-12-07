@@ -86,9 +86,8 @@ fn encode_number(n: &serde_json::Number) -> String {
         return u.to_string();
     }
     if let Some(f) = n.as_f64() {
-        if f.is_finite() && f.fract() == 0.0 && f.abs() < 1e15 {
-            // Whole-number f64 → integer form.
-            return (f as i64).to_string();
+        if f.is_finite() {
+            return es_number(f);
         }
         return f.to_string();
     }
@@ -163,10 +162,63 @@ pub fn encode_i32(n: i32, out: &mut String) {
 /// Write a canonical-JSON f64 following the Ratify integer-valued rule:
 /// whole-number f64s emit as shortest decimal integer; others as-is.
 pub fn encode_f64(n: f64, out: &mut String) {
-    if n.is_finite() && n.fract() == 0.0 && n.abs() < 1e15 {
-        out.push_str(&(n as i64).to_string());
+    if n.is_finite() {
+        out.push_str(&es_number(n));
     } else {
         out.push_str(&n.to_string());
+    }
+}
+
+/// RFC 8785 number form (SPEC §6.1): ECMAScript Number::toString of the
+/// shortest round-trip digits, the form Go and TypeScript produce. Rust's
+/// Display never uses an exponent, so 1e-7 used to be written 0.0000001 and
+/// a cert carrying such a constraint value failed signature checks in the
+/// other SDKs. Negative zero is written as 0. `n` must be finite.
+pub fn es_number(n: f64) -> String {
+    if n == 0.0 {
+        return "0".to_string();
+    }
+    // LowerExp without a precision gives the shortest round-trip digit
+    // count, for example "1.2345e-7" or "1e2". When two strings of that
+    // length both round-trip (the value sits exactly between them),
+    // ECMAScript takes the one closest to the value, ties to even; Rust's
+    // shortest printer can pick the other. Re-rounding to that many
+    // significant digits with an explicit precision is exact and
+    // round-half-even, which selects the ECMAScript string.
+    let shortest = format!("{:e}", n.abs());
+    let sig = shortest
+        .split_once('e')
+        .expect("LowerExp has an exponent")
+        .0
+        .chars()
+        .filter(|c| *c != '.')
+        .count();
+    let sci = format!("{:.*e}", sig - 1, n.abs());
+    let (mantissa, exp) = sci.split_once('e').expect("LowerExp has an exponent");
+    let exp: i32 = exp.parse().expect("LowerExp exponent is an integer");
+    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
+    let digits = digits.trim_end_matches('0').to_string();
+    let k = digits.len() as i32;
+    let point = exp + 1; // value = 0.<digits> x 10^point
+    let body = if k <= point && point <= 21 {
+        format!("{}{}", digits, "0".repeat((point - k) as usize))
+    } else if 0 < point && point <= 21 {
+        format!("{}.{}", &digits[..point as usize], &digits[point as usize..])
+    } else if -6 < point && point <= 0 {
+        format!("0.{}{}", "0".repeat((-point) as usize), digits)
+    } else {
+        let e = point - 1;
+        let m = if k > 1 {
+            format!("{}.{}", &digits[..1], &digits[1..])
+        } else {
+            digits.clone()
+        };
+        format!("{}e{}{}", m, if e >= 0 { "+" } else { "-" }, e.abs())
+    };
+    if n < 0.0 {
+        format!("-{}", body)
+    } else {
+        body
     }
 }
 
@@ -447,5 +499,38 @@ pub mod wire_int {
             ));
         }
         serializer.serialize_i64(*v)
+    }
+}
+
+#[cfg(test)]
+mod es_number_tests {
+    use super::es_number;
+
+    // RFC 8785 number form (SPEC §6.1): what ECMAScript String(value) gives,
+    // and what Go and TypeScript sign. Any other string breaks signatures
+    // across SDKs.
+    #[test]
+    fn matches_ecmascript_number_to_string() {
+        let cases: &[(f64, &str)] = &[
+            (1e-5, "0.00001"),
+            (1e-6, "0.000001"),
+            (1e-7, "1e-7"), // Display gives 0.0000001
+            (-1e-7, "-1e-7"),
+            (2.5e-7, "2.5e-7"),
+            (123.456, "123.456"),
+            (100.0, "100"),
+            (1e15, "1000000000000000"),
+            (1e20, "100000000000000000000"),
+            (1e21, "1e+21"),
+            (1.5e300, "1.5e+300"),
+            (5e-324, "5e-324"),
+            (-0.0, "0"),
+            // Halfway between two 17-digit strings that both round-trip:
+            // ECMAScript takes the even one.
+            (1608882928643910.25, "1608882928643910.2"),
+        ];
+        for (v, want) in cases {
+            assert_eq!(es_number(*v), *want, "value {:e}", v);
+        }
     }
 }

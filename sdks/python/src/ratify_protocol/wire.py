@@ -475,6 +475,10 @@ def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict:
     return obj
 
 
+def _reject_non_json_constant(name: str) -> Any:
+    raise ValueError(f"wire: invalid JSON: {name} is not a JSON number")
+
+
 def _parse(data: str | bytes) -> Any:
     # Strict byte decoding: malformed UTF-8 is normalized into the wire
     # error style rather than escaping as a raw UnicodeDecodeError. A
@@ -488,7 +492,13 @@ def _parse(data: str | bytes) -> Any:
     else:
         text = data
     try:
-        parsed = json.loads(text, object_pairs_hook=_reject_duplicate_keys)
+        # NaN, Infinity and -Infinity are not JSON (RFC 8259); Python's json
+        # module accepts them by default, Go and the other SDKs do not.
+        parsed = json.loads(
+            text,
+            object_pairs_hook=_reject_duplicate_keys,
+            parse_constant=_reject_non_json_constant,
+        )
     except json.JSONDecodeError as e:
         raise ValueError(f"wire: invalid JSON: {e}") from e
     # JSON container nesting is bounded (SPEC §5.1). Go enforces this during

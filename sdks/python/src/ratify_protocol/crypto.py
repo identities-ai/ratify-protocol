@@ -433,7 +433,14 @@ def verify_delegation_signature(cert: DelegationCert) -> bool:
 
 def verify_delegation_signature_e(cert: DelegationCert) -> Optional[str]:
     """Return None on success or a Go-compatible diagnostic string on failure."""
-    return verify_both(delegation_sign_bytes(cert), cert.signature, cert.issuer_pub_key)
+    try:
+        data = delegation_sign_bytes(cert)
+    except ValueError as e:
+        # A cert that cannot be serialized (a NaN constraint value built in
+        # code, for example) fails the signature check, as in Go; it never
+        # escapes Verify as an exception.
+        return f"serializing delegation for verification: {e}"
+    return verify_both(data, cert.signature, cert.issuer_pub_key)
 
 
 def sign_challenge(

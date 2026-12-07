@@ -192,36 +192,58 @@ type Constraint struct {
 // CROSS-SDK: TypeScript / Python / Rust MUST produce byte-identical output
 // for the same input. See sdks/*/src/constraints.* for each SDK's
 // canonicalConstraintDict helper.
+// jcsZero writes negative zero as 0, as RFC 8785 requires (SPEC §6.1).
+// encoding/json would write "-0", which the other SDKs never produce, so a
+// Go-issued cert with a -0 coordinate failed signature checks elsewhere.
+// Every other float already matches RFC 8785 (ECMAScript Number::toString).
+func jcsZero(x float64) float64 {
+	if x == 0 {
+		return 0
+	}
+	return x
+}
+
+func jcsZeroPoints(points [][2]float64) [][2]float64 {
+	if points == nil {
+		return nil
+	}
+	out := make([][2]float64, len(points))
+	for i, p := range points {
+		out[i] = [2]float64{jcsZero(p[0]), jcsZero(p[1])}
+	}
+	return out
+}
+
 func (c Constraint) MarshalJSON() ([]byte, error) {
 	m := map[string]any{"type": string(c.Type)}
 	switch c.Type {
 	case ConstraintGeoCircle:
-		m["lat"] = c.Lat
-		m["lon"] = c.Lon
-		m["radius_m"] = c.RadiusM
+		m["lat"] = jcsZero(c.Lat)
+		m["lon"] = jcsZero(c.Lon)
+		m["radius_m"] = jcsZero(c.RadiusM)
 	case ConstraintGeoPolygon:
-		m["points"] = c.Points
+		m["points"] = jcsZeroPoints(c.Points)
 	case ConstraintGeoBBox:
-		m["max_lat"] = c.MaxLat
-		m["max_lon"] = c.MaxLon
-		m["min_lat"] = c.MinLat
-		m["min_lon"] = c.MinLon
+		m["max_lat"] = jcsZero(c.MaxLat)
+		m["max_lon"] = jcsZero(c.MaxLon)
+		m["min_lat"] = jcsZero(c.MinLat)
+		m["min_lon"] = jcsZero(c.MinLon)
 		// Altitude bounds: emit as a pair iff either is set. Avoids
 		// wire-format volume when altitude is irrelevant, while keeping
 		// the zero-as-absence ambiguity closed for the pair.
 		if c.MinAltM != 0 || c.MaxAltM != 0 {
-			m["max_alt_m"] = c.MaxAltM
-			m["min_alt_m"] = c.MinAltM
+			m["max_alt_m"] = jcsZero(c.MaxAltM)
+			m["min_alt_m"] = jcsZero(c.MinAltM)
 		}
 	case ConstraintTimeWindow:
 		m["end"] = c.End
 		m["start"] = c.Start
 		m["tz"] = c.TZ
 	case ConstraintMaxSpeedMps:
-		m["max_mps"] = c.MaxMps
+		m["max_mps"] = jcsZero(c.MaxMps)
 	case ConstraintMaxAmount:
 		m["currency"] = c.Currency
-		m["max_amount"] = c.MaxAmount
+		m["max_amount"] = jcsZero(c.MaxAmount)
 	case ConstraintMaxRate:
 		m["count"] = c.Count
 		m["window_s"] = c.WindowS

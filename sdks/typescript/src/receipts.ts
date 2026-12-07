@@ -44,6 +44,14 @@ import type {
  * in `testvectors/v1/cross_sdk_vectors.json`.
  */
 export function bundleHash(bundle: ProofBundle): Uint8Array {
+  try {
+    return sha256(canonicalJSON(bundleHashSignable(bundle)));
+  } catch (e) {
+    throw new Error(`canonicalizing bundle for hash: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+function bundleHashSignable(bundle: ProofBundle): Record<string, unknown> {
   const delegations = bundle.delegations.map((d) => ({
     cert_id: d.cert_id,
     constraints: (d.constraints ?? []).map(canonicalConstraintDict),
@@ -66,13 +74,9 @@ export function bundleHash(bundle: ProofBundle): Uint8Array {
     delegations,
     session_context: bundle.session_context ?? new Uint8Array(0),
     stream_id: bundle.stream_id ?? new Uint8Array(0),
-    stream_seq: bundle.stream_seq ?? 0,
+    stream_seq: canonicalInt(bundle.stream_seq ?? 0),
   };
-  try {
-    return sha256(canonicalJSON(signable));
-  } catch (e) {
-    throw new Error(`canonicalizing bundle for hash: ${e instanceof Error ? e.message : String(e)}`);
-  }
+  return signable;
 }
 
 function verificationReceiptSignBytes(r: VerificationReceipt): Uint8Array {

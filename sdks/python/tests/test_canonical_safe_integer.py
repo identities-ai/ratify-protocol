@@ -174,3 +174,42 @@ def test_chain_hash_names_the_cert_as_go_does() -> None:
     with pytest.raises(ValueError) as e:
         chain_hash(chain)
     assert str(e.value) == "cert 0: " + GO_MESSAGE
+
+
+# ----- round 3: bundle hash fields, evaluation parity, polygon shape -----
+
+from ratify_protocol.constraints import evaluate_constraints
+from ratify_protocol.crypto import bundle_hash
+
+
+def test_bundle_hash_checks_integer_fields_inside_gos_wrapper() -> None:
+    bundle = decode_proof_bundle(json.dumps(_fixture("happy_path_depth_1.json")["bundle"]))
+    bundle.challenge_at = 2**53
+    with pytest.raises(ValueError) as e:
+        bundle_hash(bundle)
+    assert str(e.value) == "canonicalizing bundle for hash: canonical JSON: integer 9007199254740992 outside the safe-integer range [-(2^53-1), 2^53-1]"
+    bundle.challenge_at = 0
+    for bad in (1.5, 1e21):
+        bundle.stream_seq = bad
+        with pytest.raises(ValueError, match="^canonicalizing bundle for hash: canonical JSON: "):
+            bundle_hash(bundle)
+    bundle.stream_seq = 2**53 - 1
+    assert len(bundle_hash(bundle)) == 32
+
+
+def test_altitude_presence_agrees_between_bytes_and_evaluation() -> None:
+    raw = _fixture("happy_path_depth_1.json")["cert_chain"][0]
+    ctx = VerifierContext(current_lat=0.5, current_lon=0.5)
+    results = set()
+    for v in (0.0, Decimal("1e-1000"), Fraction(1, 10**1000)):
+        cert = decode_delegation_cert(json.dumps(raw))
+        cert.constraints = [_bbox(v)]
+        results.add(evaluate_constraints(cert, ctx, 0))
+    assert results == {None}
+
+
+def test_polygon_points_must_be_pairs() -> None:
+    for points in ([[1.0]], [[1.0, 2.0, 3.0]], 5):
+        c = Constraint(type="geo_polygon", points=points)
+        with pytest.raises(ValueError, match="constraint points"):
+            c.to_canonical_dict()

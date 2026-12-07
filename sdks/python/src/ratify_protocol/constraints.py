@@ -163,7 +163,8 @@ def _evaluate_constraint(
         else:
             if not (ctx.current_lon >= c.min_lon or ctx.current_lon <= c.max_lon):
                 return f"longitude {ctx.current_lon:.6f} outside wrapped [{c.min_lon:.6f}, {c.max_lon:.6f}]"
-        has_alt = c.min_alt_m != 0.0 or c.max_alt_m != 0.0
+        # Decided on the binary64 values, as canonical bytes and Go are.
+        has_alt = to_binary64(c.min_alt_m) != 0.0 or to_binary64(c.max_alt_m) != 0.0
         if has_alt:
             if ctx.current_alt_m is None:
                 return "constraint_unverifiable: no altitude in context but bbox has altitude bounds"

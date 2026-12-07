@@ -500,7 +500,8 @@ test("wire: encoder rejects constraint window_s beyond the safe-integer bounds",
     bundle.delegations[0]!.constraints[0]!.window_s = outside;
     assert.throws(
       () => encodeProofBundle(bundle),
-      /constraints\[0\]\.window_s: integer outside the safe-integer range/,
+      // The canonical constraint projection refuses it first, as Go's does.
+      new RegExp(`canonical JSON: integer ${outside} outside the safe-integer range`),
     );
   }
 });

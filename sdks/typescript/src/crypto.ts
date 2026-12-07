@@ -12,7 +12,7 @@ import * as ed from "@noble/ed25519";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { hmac } from "@noble/hashes/hmac.js";
-import { canonicalJSON, hexEncode } from "./canonical.js";
+import { canonicalJSON, hexEncode, canonicalInt } from "./canonical.js";
 import { rfc8032SignAsync, verifyEd25519Strict } from "./ed25519_strict.js";
 import { MAX_AGENT_NAME_LENGTH_BYTES, MAX_CONSTRAINTS_PER_CERT, MAX_SCOPES_PER_CERT, MAX_SCOPE_LENGTH_BYTES } from "./types.js";
 import {
@@ -169,14 +169,14 @@ export function delegationSignBytes(cert: DelegationCert): Uint8Array {
   const signable = {
     cert_id: cert.cert_id,
     constraints: (cert.constraints ?? []).map(canonicalConstraintDict),
-    expires_at: cert.expires_at,
-    issued_at: cert.issued_at,
+    expires_at: canonicalInt(cert.expires_at),
+    issued_at: canonicalInt(cert.issued_at),
     issuer_id: cert.issuer_id,
     issuer_pub_key: cert.issuer_pub_key,
     scope: cert.scope,
     subject_id: cert.subject_id,
     subject_pub_key: cert.subject_pub_key,
-    version: cert.version,
+    version: canonicalInt(cert.version),
   };
   return canonicalJSON(signable);
 }
@@ -222,8 +222,8 @@ export function canonicalConstraintDict(c: Constraint): Record<string, unknown> 
       out.max_amount = c.max_amount ?? 0;
       break;
     case "max_rate":
-      out.count = c.count ?? 0;
-      out.window_s = c.window_s ?? 0;
+      out.count = canonicalInt(c.count ?? 0);
+      out.window_s = canonicalInt(c.window_s ?? 0);
       break;
     case "resource_path": {
       // SPEC §5.7.3. resource_id is required; path_prefix is omitted when
@@ -314,7 +314,7 @@ export function revocationSignBytes(list: RevocationList): Uint8Array {
   const signable = {
     issuer_id: list.issuer_id,
     revoked_certs: list.revoked_certs,
-    updated_at: list.updated_at,
+    updated_at: canonicalInt(list.updated_at),
   };
   return canonicalJSON(signable);
 }
@@ -327,8 +327,8 @@ export function keyRotationSignBytes(stmt: KeyRotationStatement): Uint8Array {
     old_id: stmt.old_id,
     old_pub_key: stmt.old_pub_key,
     reason: stmt.reason,
-    rotated_at: stmt.rotated_at,
-    version: stmt.version,
+    rotated_at: canonicalInt(stmt.rotated_at),
+    version: canonicalInt(stmt.version),
   };
   return canonicalJSON(signable);
 }
@@ -584,8 +584,8 @@ export function revocationPushSignBytes(push: RevocationPush): Uint8Array {
   const signable = {
     entries: push.entries ?? [],
     issuer_id: push.issuer_id,
-    pushed_at: push.pushed_at,
-    seq_no: push.seq_no,
+    pushed_at: canonicalInt(push.pushed_at),
+    seq_no: canonicalInt(push.seq_no),
   };
   return canonicalJSON(signable);
 }
@@ -617,7 +617,7 @@ export function witnessEntrySignBytes(entry: WitnessEntry): Uint8Array {
   const signable = {
     entry_data: entry.entry_data,
     prev_hash: entry.prev_hash,
-    timestamp: entry.timestamp,
+    timestamp: canonicalInt(entry.timestamp),
     witness_id: entry.witness_id,
   };
   return canonicalJSON(signable);
@@ -711,12 +711,12 @@ export function transactionReceiptSignBytes(receipt: TransactionReceipt): Uint8A
     }))
     .sort((a, b) => (a.party_id < b.party_id ? -1 : a.party_id > b.party_id ? 1 : 0));
   const signable = {
-    created_at: receipt.created_at,
+    created_at: canonicalInt(receipt.created_at),
     parties,
     terms_canonical_json: receipt.terms_canonical_json,
     terms_schema_uri: receipt.terms_schema_uri,
     transaction_id: receipt.transaction_id,
-    version: receipt.version,
+    version: canonicalInt(receipt.version),
   };
   return canonicalJSON(signable);
 }
@@ -747,7 +747,13 @@ export async function signTransactionReceiptParty(
  * invalidates every token issued against the old chain.
  */
 export function chainHash(chain: DelegationCert[]): Uint8Array {
-  const parts: Uint8Array[] = chain.map(delegationSignBytes);
+  const parts: Uint8Array[] = chain.map((cert, i) => {
+    try {
+      return delegationSignBytes(cert);
+    } catch (e) {
+      throw new Error(`cert ${i}: ${errorMessage(e)}`);
+    }
+  });
   let total = 0;
   for (const p of parts) total += p.length;
   const buf = new Uint8Array(total);
@@ -771,10 +777,10 @@ export function sessionTokenSignBytes(token: SessionToken): Uint8Array {
     chain_hash: token.chain_hash,
     granted_scope: scope,
     human_id: token.human_id,
-    issued_at: token.issued_at,
+    issued_at: canonicalInt(token.issued_at),
     session_id: token.session_id,
-    valid_until: token.valid_until,
-    version: token.version,
+    valid_until: canonicalInt(token.valid_until),
+    version: canonicalInt(token.version),
   };
   return canonicalJSON(signable);
 }

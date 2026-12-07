@@ -417,6 +417,24 @@ pub struct RatifyVerifyResult(pub(crate) VerifyResult);
 // Internal helpers
 // ============================================================================
 
+/// Parse v1 wire JSON as Go's wire check does: an integer token outside
+/// the safe-integer range is refused in any field (SPEC §6.2), including a
+/// float field spelled `10000000000000000`, which serde alone would read.
+pub(crate) fn wire_from_str<T: serde::de::DeserializeOwned>(s: &str) -> Result<T, serde_json::Error> {
+    ratify_protocol::check_wire_integer_domain(s.as_bytes())
+        .map_err(<serde_json::Error as serde::de::Error>::custom)?;
+    serde_json::from_str(s)
+}
+
+/// Serialize v1 wire JSON as Go's encoders do: never emit an integer beyond
+/// the safe-integer range (SPEC §6.2).
+pub(crate) fn wire_to_string<T: serde::Serialize>(v: &T) -> Result<String, serde_json::Error> {
+    let out = serde_json::to_string(v)?;
+    ratify_protocol::canonical::check_integer_domain(&out)
+        .map_err(<serde_json::Error as serde::ser::Error>::custom)?;
+    Ok(out)
+}
+
 /// Write a sanitised (null-byte–safe) error message to `*err_out`.
 fn set_err(err_out: *mut *mut c_char, msg: &str) {
     if err_out.is_null() {
@@ -748,7 +766,7 @@ pub unsafe extern "C" fn ratify_human_root_to_json(
             set_err(err_out, "handle is null");
             return std::ptr::null_mut();
         }
-        match serde_json::to_string(&(*handle).0) {
+        match crate::wire_to_string(&(*handle).0) {
             Ok(s) => new_cstring(&s),
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -782,7 +800,7 @@ pub unsafe extern "C" fn ratify_human_root_pub_key_json(
             set_err(err_out, "handle is null");
             return std::ptr::null_mut();
         }
-        match serde_json::to_string(&(*handle).0.public_key) {
+        match crate::wire_to_string(&(*handle).0.public_key) {
             Ok(s) => new_cstring(&s),
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -898,7 +916,7 @@ pub unsafe extern "C" fn ratify_delegation_issue(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            let scopes: Vec<String> = match serde_json::from_str(&scopes_str) {
+            let scopes: Vec<String> = match crate::wire_from_str(&scopes_str) {
                 Ok(v) => v,
                 Err(e) => {
                     set_err(err_out, &format!("scopes_json: {e}"));
@@ -968,7 +986,7 @@ pub unsafe extern "C" fn ratify_delegation_cert_to_json(
             set_err(err_out, "handle is null");
             return std::ptr::null_mut();
         }
-        match serde_json::to_string(&(*handle).0) {
+        match crate::wire_to_string(&(*handle).0) {
             Ok(s) => new_cstring(&s),
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -1067,7 +1085,7 @@ pub unsafe extern "C" fn ratify_proof_bundle_create(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            let cert: DelegationCert = match serde_json::from_str(&cert_str) {
+            let cert: DelegationCert = match crate::wire_from_str(&cert_str) {
                 Ok(c) => c,
                 Err(e) => {
                     set_err(err_out, &format!("cert_json: {e}"));
@@ -1135,7 +1153,7 @@ pub unsafe extern "C" fn ratify_proof_bundle_create_with_context(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            let cert: DelegationCert = match serde_json::from_str(&cert_str) {
+            let cert: DelegationCert = match crate::wire_from_str(&cert_str) {
                 Ok(c) => c,
                 Err(e) => {
                     set_err(err_out, &format!("cert_json: {e}"));
@@ -1175,7 +1193,7 @@ pub unsafe extern "C" fn ratify_proof_bundle_to_json(
             set_err(err_out, "handle is null");
             return std::ptr::null_mut();
         }
-        match serde_json::to_string(&(*handle).0) {
+        match crate::wire_to_string(&(*handle).0) {
             Ok(s) => new_cstring(&s),
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -1394,7 +1412,7 @@ pub unsafe extern "C" fn ratify_verify_bundle_opts_v2(
                 return RatifyStatus::RatifyOk;
             }
 
-            let bundle: ProofBundle = match serde_json::from_str(&bundle_str) {
+            let bundle: ProofBundle = match crate::wire_from_str(&bundle_str) {
                 Ok(b) => b,
                 Err(e) => {
                     set_err(err_out, &format!("bundle_json: {e}"));

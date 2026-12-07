@@ -4282,6 +4282,7 @@ pub mod ratify_protocol::wire
 pub fn ratify_protocol::wire::check_cert_bounds(&ratify_protocol::types::DelegationCert) -> core::result::Result<(), alloc::string::String>
 pub fn ratify_protocol::wire::check_json_nesting_depth(&[u8]) -> core::result::Result<(), alloc::string::String>
 pub fn ratify_protocol::wire::check_receipt_structure(&ratify_protocol::types::VerificationReceipt) -> core::result::Result<(), alloc::string::String>
+pub fn ratify_protocol::wire::check_wire_integer_domain(&[u8]) -> core::result::Result<(), alloc::string::String>
 pub fn ratify_protocol::wire::decode_delegation_cert(&[u8]) -> core::result::Result<ratify_protocol::types::DelegationCert, alloc::string::String>
 pub fn ratify_protocol::wire::decode_proof_bundle(&[u8]) -> core::result::Result<ratify_protocol::types::ProofBundle, alloc::string::String>
 pub fn ratify_protocol::wire::decode_verification_receipt(&[u8]) -> core::result::Result<ratify_protocol::types::VerificationReceipt, alloc::string::String>
@@ -4744,6 +4745,7 @@ pub fn ratify_protocol::challenge_sign_bytes_with_session_context(&[u8], i64, &[
 pub fn ratify_protocol::challenge_sign_bytes_with_stream(&[u8], i64, &[u8], &[u8], i64) -> alloc::vec::Vec<u8>
 pub fn ratify_protocol::check_json_nesting_depth(&[u8]) -> core::result::Result<(), alloc::string::String>
 pub fn ratify_protocol::check_receipt_structure(&ratify_protocol::types::VerificationReceipt) -> core::result::Result<(), alloc::string::String>
+pub fn ratify_protocol::check_wire_integer_domain(&[u8]) -> core::result::Result<(), alloc::string::String>
 pub fn ratify_protocol::decode_delegation_cert(&[u8]) -> core::result::Result<ratify_protocol::types::DelegationCert, alloc::string::String>
 pub fn ratify_protocol::decode_payload_digest_v2(core::option::Option<&str>) -> ratify_protocol::v2::V2Result<core::option::Option<alloc::vec::Vec<u8>>>
 pub fn ratify_protocol::decode_proof_bundle(&[u8]) -> core::result::Result<ratify_protocol::types::ProofBundle, alloc::string::String>

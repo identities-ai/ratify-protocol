@@ -10,6 +10,7 @@
 // stream fields — with errors that name the offending field.
 
 import { test } from "node:test";
+import { toWireText } from "./helpers/wire_text.js";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -43,6 +44,7 @@ interface RawDoc {
 const bundles: RawDoc[] = [];
 const certs: RawDoc[] = [];
 const tokens: RawDoc[] = [];
+const unencodable: RawDoc[] = [];
 
 for (const file of readdirSync(FIXTURE_DIR).filter((f) => f.endsWith(".json")).sort()) {
   const fx = JSON.parse(readFileSync(join(FIXTURE_DIR, file), "utf8"));
@@ -52,6 +54,13 @@ for (const file of readdirSync(FIXTURE_DIR).filter((f) => f.endsWith(".json")).s
         bundles.push({ name: `${file}:${v.name}`, raw: v.input.bundle });
       }
     }
+    continue;
+  }
+  // A fixture whose expected sign bytes are empty carries a cert with no
+  // canonical form (a bound beyond the safe-integer range): it decodes, but
+  // encoding it must fail rather than emit an integer strict decoders reject.
+  if ((fx.expected?.delegation_sign_bytes_hex ?? []).includes("")) {
+    unencodable.push({ name: file, raw: fx });
     continue;
   }
   if (fx.bundle) {
@@ -81,6 +90,30 @@ test("wire: fixture corpus is non-trivial", () => {
 });
 
 // ----- Round-trip: every fixture bundle / cert / token -----
+
+test("wire: unencodable corpus is present", () => {
+  assert.ok(unencodable.length > 0);
+});
+
+for (const { name, raw } of unencodable) {
+  test(`wire: cert beyond the safe-integer range decodes but does not encode: ${name}`, () => {
+    const bundle = decodeProofBundle(toWireText(raw.bundle));
+    assert.throws(() => encodeProofBundle(bundle), /safe-integer range/);
+    // The same value spelled as an integer token is refused on the wire.
+    assert.throws(() => decodeProofBundle(JSON.stringify(raw.bundle)), /wire: integer 10000000000000000 outside the safe-integer range/);
+    // Only the certs whose expected sign bytes are empty lack a canonical
+    // form; any other cert in the chain must still round-trip.
+    const wants = (raw.expected as { delegation_sign_bytes_hex: string[] }).delegation_sign_bytes_hex;
+    (raw.cert_chain as Record<string, unknown>[]).forEach((c, i) => {
+      const cert = decodeDelegationCert(toWireText(c));
+      if (wants[i] === "") {
+        assert.throws(() => encodeDelegationCert(cert), /safe-integer range/);
+      } else {
+        assert.equal(encodeDelegationCert(cert), canonicalText(c));
+      }
+    });
+  });
+}
 
 for (const { name, raw } of bundles) {
   test(`wire round-trip bundle: ${name}`, () => {
@@ -418,7 +451,8 @@ test("wire: rejects issued_at beyond the safe-integer bounds", () => {
     );
     assert.throws(
       () => decodeSessionToken(doc),
-      /issued_at: integer outside the safe-integer range/,
+      // Go's wire check refuses the token before any field is read.
+      new RegExp(`wire: integer ${outside} outside the safe-integer range`),
       `issued_at=${outside} must be rejected`,
     );
   }
@@ -466,7 +500,8 @@ test("wire: encoder rejects constraint window_s beyond the safe-integer bounds",
     bundle.delegations[0]!.constraints[0]!.window_s = outside;
     assert.throws(
       () => encodeProofBundle(bundle),
-      /constraints\[0\]\.window_s: integer outside the safe-integer range/,
+      // The canonical constraint projection refuses it first, as Go's does.
+      new RegExp(`canonical JSON: integer ${outside} outside the safe-integer range`),
     );
   }
 });

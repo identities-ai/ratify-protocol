@@ -16,7 +16,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { hmac } from "@noble/hashes/hmac.js";
 
-import { canonicalJSON } from "./canonical.js";
+import { canonicalJSON, canonicalInt } from "./canonical.js";
 import { canonicalConstraintDict, signBoth, verifyBoth } from "./crypto.js";
 import type {
   HybridPrivateKey,
@@ -44,31 +44,39 @@ import type {
  * in `testvectors/v1/cross_sdk_vectors.json`.
  */
 export function bundleHash(bundle: ProofBundle): Uint8Array {
+  try {
+    return sha256(canonicalJSON(bundleHashSignable(bundle)));
+  } catch (e) {
+    throw new Error(`canonicalizing bundle for hash: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+function bundleHashSignable(bundle: ProofBundle): Record<string, unknown> {
   const delegations = bundle.delegations.map((d) => ({
     cert_id: d.cert_id,
     constraints: (d.constraints ?? []).map(canonicalConstraintDict),
-    expires_at: d.expires_at,
-    issued_at: d.issued_at,
+    expires_at: canonicalInt(d.expires_at),
+    issued_at: canonicalInt(d.issued_at),
     issuer_id: d.issuer_id,
     issuer_pub_key: d.issuer_pub_key,
     scope: d.scope,
     signature: d.signature,
     subject_id: d.subject_id,
     subject_pub_key: d.subject_pub_key,
-    version: d.version,
+    version: canonicalInt(d.version),
   }));
   const signable = {
     agent_id: bundle.agent_id,
     agent_pub_key: bundle.agent_pub_key,
     challenge: bundle.challenge,
-    challenge_at: bundle.challenge_at,
+    challenge_at: canonicalInt(bundle.challenge_at),
     challenge_sig: bundle.challenge_sig,
     delegations,
     session_context: bundle.session_context ?? new Uint8Array(0),
     stream_id: bundle.stream_id ?? new Uint8Array(0),
-    stream_seq: bundle.stream_seq ?? 0,
+    stream_seq: canonicalInt(bundle.stream_seq ?? 0),
   };
-  return sha256(canonicalJSON(signable));
+  return signable;
 }
 
 function verificationReceiptSignBytes(r: VerificationReceipt): Uint8Array {
@@ -77,10 +85,10 @@ function verificationReceiptSignBytes(r: VerificationReceipt): Uint8Array {
     bundle_hash: r.bundle_hash,
     decision: r.decision,
     prev_hash: r.prev_hash,
-    verified_at: r.verified_at,
+    verified_at: canonicalInt(r.verified_at),
     verifier_id: r.verifier_id,
     verifier_pub: r.verifier_pub,
-    version: r.version,
+    version: canonicalInt(r.version),
   };
   if (r.agent_id) signable.agent_id = r.agent_id;
   if (r.error_reason) signable.error_reason = r.error_reason;
@@ -148,8 +156,14 @@ export async function verifyVerificationReceipt(
   if (r.prev_hash.length !== 32) {
     return `prev_hash must be 32 bytes, got ${r.prev_hash.length}`;
   }
+  let data: Uint8Array;
+  try {
+    data = verificationReceiptSignBytes(r);
+  } catch (e) {
+    return `serializing receipt for verification: ${e instanceof Error ? e.message : String(e)}`;
+  }
   return verifyBoth(
-    verificationReceiptSignBytes(r),
+    data,
     r.signature,
     r.verifier_pub,
   );
@@ -173,19 +187,45 @@ export function verifierContextHash(ctx: VerifierContext): Uint8Array {
   // has_* booleans derived from field presence so the canonical hash matches
   // the Go reference, which carries explicit Has* fields. invocations_in_window
   // (a closure) is excluded — closures don't serialize.
-  const signable = {
-    current_alt_m: ctx.current_alt_m ?? 0,
-    current_lat: ctx.current_lat ?? 0,
-    current_lon: ctx.current_lon ?? 0,
-    current_speed_mps: ctx.current_speed_mps ?? 0,
-    has_amount: ctx.requested_amount !== undefined,
-    has_location:
-      ctx.current_lat !== undefined && ctx.current_lon !== undefined,
-    has_speed: ctx.current_speed_mps !== undefined,
-    requested_amount: ctx.requested_amount ?? 0,
-    requested_currency: ctx.requested_currency ?? "",
+  // As in Go, a field is hashed only when its presence flag holds (the
+  // location fields need both lat and lon; the currency needs an amount);
+  // otherwise it is 0 or "". canonicalJSON throws on NaN or infinity, as
+  // Go's encoder fails.
+  const hasLocation = ctx.current_lat !== undefined && ctx.current_lon !== undefined;
+  const hasSpeed = ctx.current_speed_mps !== undefined;
+  const hasAmount = ctx.requested_amount !== undefined;
+  // A present numeric field must be a finite number, as in Python and as
+  // Go's types guarantee: never hash a string or bool in its place.
+  const fields = {
+    current_alt_m: hasLocation ? ctx.current_alt_m : undefined,
+    current_lat: hasLocation ? ctx.current_lat : undefined,
+    current_lon: hasLocation ? ctx.current_lon : undefined,
+    current_speed_mps: ctx.current_speed_mps,
+    requested_amount: ctx.requested_amount,
   };
-  return sha256(canonicalJSON(signable));
+  for (const [name, v] of Object.entries(fields)) {
+    if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v))) {
+      throw new Error(`verifier context ${name}: must be a finite number`);
+    }
+  }
+  const signable = {
+    current_alt_m: hasLocation ? (ctx.current_alt_m ?? 0) : 0,
+    current_lat: hasLocation ? ctx.current_lat! : 0,
+    current_lon: hasLocation ? ctx.current_lon! : 0,
+    current_speed_mps: hasSpeed ? ctx.current_speed_mps! : 0,
+    has_amount: hasAmount,
+    has_location: hasLocation,
+    has_speed: hasSpeed,
+    requested_amount: hasAmount ? ctx.requested_amount! : 0,
+    requested_currency: hasAmount ? (ctx.requested_currency ?? "") : "",
+  };
+  let data: Uint8Array;
+  try {
+    data = canonicalJSON(signable);
+  } catch (e) {
+    throw new Error(`canonicalizing verifier context: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  return sha256(data);
 }
 
 function policyVerdictSignBytes(v: PolicyVerdict): Uint8Array {
@@ -193,11 +233,11 @@ function policyVerdictSignBytes(v: PolicyVerdict): Uint8Array {
     agent_id: v.agent_id,
     allow: v.allow,
     context_hash: v.context_hash,
-    issued_at: v.issued_at,
+    issued_at: canonicalInt(v.issued_at),
     scope: v.scope,
-    valid_until: v.valid_until,
+    valid_until: canonicalInt(v.valid_until),
     verdict_id: v.verdict_id,
-    version: v.version,
+    version: canonicalInt(v.version),
   };
   return canonicalJSON(signable);
 }
@@ -270,7 +310,13 @@ export function verifyPolicyVerdict(
   if (v.mac.length !== 32) {
     return `mac must be 32 bytes, got ${v.mac.length}`;
   }
-  const want = hmac(sha256, policySecret, policyVerdictSignBytes(v));
+  let signable: Uint8Array;
+  try {
+    signable = policyVerdictSignBytes(v);
+  } catch (e) {
+    return `serializing policy verdict for MAC check: ${e instanceof Error ? e.message : String(e)}`;
+  }
+  const want = hmac(sha256, policySecret, signable);
   if (!constantTimeEqual(want, v.mac)) return "policy_verdict MAC invalid";
   if (now < v.issued_at) return "policy_verdict not yet valid";
   if (now > v.valid_until) return "policy_verdict expired";

@@ -70,6 +70,40 @@
       "expected_hash_hex": "ae58b80f129b84343ab6693858f597186f01361b281684a333d1a3cf31dde585"
     },
     {
+      "kind": "verifier_context_hash",
+      "name": "verifier_context_hash_number_forms",
+      "description": "Numbers whose RFC 8785 form differs from a naive encoder: -0 (written 0), 1e-7, 0.00001, and a value halfway between two shortest digit strings (ties to even).",
+      "input": {
+        "current_alt_m": 123.456,
+        "current_lat": -0,
+        "current_lon": 1e-7,
+        "current_speed_mps": 0.00001,
+        "has_amount": true,
+        "has_location": true,
+        "has_speed": true,
+        "requested_amount": 1608882928643910.2,
+        "requested_currency": "USD"
+      },
+      "expected_hash_hex": "6bf7c60f9f4d7b3c44ff10ec5493e0da6fc3ee7434f1e922faf9cf13d309662d"
+    },
+    {
+      "kind": "verifier_context_hash",
+      "name": "verifier_context_hash_seventeen_digits",
+      "description": "Coordinates with 17 significant digits and a negative altitude. Every SDK must parse them exactly to hash the same bytes.",
+      "input": {
+        "current_alt_m": -10,
+        "current_lat": -19.971749711342042,
+        "current_lon": 12.336305790755759,
+        "current_speed_mps": 0,
+        "has_amount": false,
+        "has_location": true,
+        "has_speed": false,
+        "requested_amount": 0,
+        "requested_currency": ""
+      },
+      "expected_hash_hex": "0885d12a43d692b99f332793519d7982d8c46b53bdc7a6f648546e90a9b2adea"
+    },
+    {
       "kind": "bundle_hash",
       "name": "bundle_hash_minimal_depth1",
       "description": "SHA-256 of canonical JSON of a depth-1 ProofBundle. SDKs must produce identical hash.",

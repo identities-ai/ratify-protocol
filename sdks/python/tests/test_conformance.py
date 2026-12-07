@@ -53,6 +53,17 @@ from ratify_protocol import (
 FIXTURE_DIR = Path(__file__).resolve().parents[3] / "testvectors" / "v1"
 
 
+_FIXTURE_NON_FINITE = {"NaN": float("nan"), "Infinity": float("inf"), "-Infinity": float("-inf")}
+
+
+def _fixture_number(v):
+    """JSON has no NaN or infinity; the generator writes non-finite context
+    numbers as the strings "NaN", "Infinity" and "-Infinity"."""
+    if isinstance(v, str):
+        return _FIXTURE_NON_FINITE[v]
+    return v
+
+
 def _decode_hybrid_pub(raw: dict) -> HybridPublicKey:
     return HybridPublicKey(
         ed25519=base64_standard_decode(raw["ed25519"]),
@@ -115,7 +126,7 @@ assert _FIXTURE_FILES, f"no fixtures found in {FIXTURE_DIR}"
 
 @pytest.mark.parametrize("fixture_path", _FIXTURE_FILES, ids=lambda p: p.name)
 def test_fixture(fixture_path: Path):
-    with fixture_path.open() as f:
+    with fixture_path.open(encoding="utf-8") as f:
         fx = json.load(f)
     assert fx["protocol_version"] == 1
 
@@ -151,6 +162,12 @@ def _run_verify_fixture(fx: dict) -> None:
 
     # Canonical signing bytes per cert — must match Go byte-for-byte.
     for i, cert in enumerate(chain):
+        # An empty expected entry means the cert has no canonical bytes:
+        # building them must fail.
+        if expected_sign_bytes[i] == "":
+            with pytest.raises(ValueError, match="outside the safe-integer range"):
+                delegation_sign_bytes(cert)
+            continue
         got_hex = hex_encode(delegation_sign_bytes(cert))
         assert got_hex == expected_sign_bytes[i], (
             f"cert {i} canonical sign bytes drift\n"
@@ -204,11 +221,11 @@ def _run_verify_fixture(fx: dict) -> None:
         # implies has_resource=True, mirroring the Go fixture harness.
         req_rid = ctx_raw.get("requested_resource_id")
         context = VerifierContext(
-            current_lat=ctx_raw.get("current_lat"),
-            current_lon=ctx_raw.get("current_lon"),
-            current_alt_m=ctx_raw.get("current_alt_m"),
-            current_speed_mps=ctx_raw.get("current_speed_mps"),
-            requested_amount=ctx_raw.get("requested_amount"),
+            current_lat=_fixture_number(ctx_raw.get("current_lat")),
+            current_lon=_fixture_number(ctx_raw.get("current_lon")),
+            current_alt_m=_fixture_number(ctx_raw.get("current_alt_m")),
+            current_speed_mps=_fixture_number(ctx_raw.get("current_speed_mps")),
+            requested_amount=_fixture_number(ctx_raw.get("requested_amount")),
             requested_currency=ctx_raw.get("requested_currency"),
             invocations_in_window=(
                 (lambda c=inv_count: (lambda _cid, _w: c))()

@@ -18,11 +18,11 @@ The Protocol v2 tree contains seven SDKs. Their publication gates and exact evid
 
 | Language | Package | Location | Test status |
 |---|---|---|---|
-| **Go** | `github.com/identities-ai/ratify-protocol/v2` (v1: `github.com/identities-ai/ratify-protocol`) | module root | ✅ 119/119 fixtures + unit tests; full `testvectors/v2` |
-| **TypeScript / JavaScript** | `@identities-ai/ratify-protocol` | `sdks/typescript/` | ✅ 119/119 fixtures; full `testvectors/v2` |
-| **Python** | `ratify-protocol` (PyPI; v2 at `ratify_protocol.v2` through the `protocol-v2` extra) | `sdks/python/` | ✅ 119/119 fixtures; full `testvectors/v2` |
-| **Rust** | `ratify-protocol` (crates.io) | `sdks/rust/` | ✅ 119/119 fixtures; full `testvectors/v2` |
-| **C / C++ via C ABI** | `libratify_c` (GitHub Releases) | `sdks/c/` | ✅ 119/119 fixtures + API test suite; full `testvectors/v2` through the stateful v2 C ABI over the Rust implementation (also run on armv7 Linux, Raspberry Pi 2: 7152 checks, 0 failures, `2.0.0-beta.1`, 2026-10-27) |
+| **Go** | `github.com/identities-ai/ratify-protocol/v2` (v1: `github.com/identities-ai/ratify-protocol`) | module root | ✅ 151/151 fixtures + unit tests; full `testvectors/v2` |
+| **TypeScript / JavaScript** | `@identities-ai/ratify-protocol` | `sdks/typescript/` | ✅ 151/151 fixtures; full `testvectors/v2` |
+| **Python** | `ratify-protocol` (PyPI; v2 at `ratify_protocol.v2` through the `protocol-v2` extra) | `sdks/python/` | ✅ 151/151 fixtures; full `testvectors/v2` |
+| **Rust** | `ratify-protocol` (crates.io) | `sdks/rust/` | ✅ 151/151 fixtures; full `testvectors/v2` |
+| **C / C++ via C ABI** | `libratify_c` (GitHub Releases) | `sdks/c/` | ✅ 151/151 fixtures + API test suite; full `testvectors/v2` through the stateful v2 C ABI over the Rust implementation (also run on armv7 Linux, Raspberry Pi 2: 7152 checks, 0 failures, `2.0.0-beta.1`, 2026-10-27) |
 | **Swift (iOS, macOS)** | `RatifyProtocol` SwiftPM product at `2.0.0-beta.2` | `sdks/swift/` | Published v2 SDK; shared corpus and seven-file cross-SDK suite |
 | **Kotlin (Android)** | `com.ratifyprotocol:ratify-protocol:2.0.0-beta.2` on Maven Central | `sdks/kotlin/` | Published v2 SDK; shared corpus and seven-file cross-SDK suite |
 
@@ -58,7 +58,7 @@ The C SDK wraps the Rust SDK via a stable C ABI (`cbindgen`-generated header). I
 
 **std requirement:** the C SDK wraps the Rust SDK, whose JSON wire codec (`serde_json`) requires Rust `std` and a heap. It therefore targets hosted platforms (embedded Linux on any architecture, macOS, Windows) and RTOS environments that supply a std shim (FreeRTOS via an `embedded-std` shim, Zephyr's std support). Bare-metal Cortex-M with no OS and no heap is out of scope for the C SDK: use the Rust SDK directly (`#[no_std]` + `alloc`) for that.
 
-**Conformance:** All 119 canonical fixtures pass through the C ABI across every fixture kind (verify, scope, revocation, revocation_push, key_rotation, session_token, transaction_receipt, witness_entry, ed25519_acceptance), plus the API test suite (44 tests), 33 advanced-surface tests, and 7 input-bound boundary tests. The C SDK proves conformance through this shared 119-fixture set; the cross-SDK byte-equivalence corpus (`testvectors/v1/cross_sdk_vectors.json`, checked hub-and-spoke against the Go reference) is consumed by Go, TypeScript, Python, and Rust, not by C.
+**Conformance:** All 151 canonical fixtures pass through the C ABI across every fixture kind (verify, scope, revocation, revocation_push, key_rotation, session_token, transaction_receipt, witness_entry, ed25519_acceptance), plus the API test suite (44 tests), 33 advanced-surface tests, and 7 input-bound boundary tests. The C SDK proves conformance through this shared 151-fixture set; the cross-SDK byte-equivalence corpus (`testvectors/v1/cross_sdk_vectors.json`, checked hub-and-spoke against the Go reference) is consumed by Go, TypeScript, Python, and Rust, not by C.
 
 **FFI languages:** any language that can link a C shared library (`libratify_c.so`) can use the C SDK as its Ratify integration: Swift (via bridging header), Zig, Lua, Julia, Ruby, Elixir, and others.
 
@@ -263,7 +263,7 @@ Interop is proven through a hub-and-spoke corpus, not an N×N grid.
 
 The Go reference implementation generates a byte-equivalence corpus (`testvectors/v1/cross_sdk_vectors.json`) covering the canonical hashing and signable-bytes constructions (`verifier_context_hash`, `bundle_hash`, `policy_verdict_sign_bytes`, `verification_receipt_sign_bytes`). The TypeScript, Python, and Rust SDKs each load that corpus and assert byte-identical output against the Go reference. Because all three match the same reference bytes, they are transitively byte-identical to Go and to one another, without maintaining a quadratic set of pairwise assertions.
 
-On top of the corpus, all five SDKs (Go, TypeScript, Python, Rust, and C) load the 119 canonical fixtures at `testvectors/v1/` and execute each fixture through the API appropriate to its kind, checking the expected result, which gives 119 × 5 fixture executions across the five SDKs. Of the 119, 101 exercise bundle verification; the rest exercise the scope, session-token, transaction-receipt, key-rotation, revocation, witness, and challenge-signature APIs. The C SDK proves conformance through those 119 fixtures; it does not consume the cross-SDK byte-equivalence corpus.
+On top of the corpus, all five SDKs (Go, TypeScript, Python, Rust, and C) load the 151 canonical fixtures at `testvectors/v1/` and execute each fixture through the API appropriate to its kind, checking the expected result, which gives 151 × 5 fixture executions across the five SDKs. Of the 151, 101 exercise bundle verification; the rest exercise the scope, session-token, transaction-receipt, key-rotation, revocation, witness, and challenge-signature APIs. The C SDK proves conformance through those 151 fixtures; it does not consume the cross-SDK byte-equivalence corpus.
 
 Any divergence from the Go reference bytes is canonical-serialization drift: a bug in the diverging implementation, not a spec ambiguity. The reference bytes are the spec in runnable form.
 

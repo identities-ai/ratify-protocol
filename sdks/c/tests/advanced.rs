@@ -877,6 +877,26 @@ fn receipt_issue_verify_roundtrip() {
         assert!(!receipt3.is_null());
         ratify_receipt_free(receipt3);
 
+        // verified_at beyond 2^53-1 is refused both ways (SPEC §6.2).
+        let text = CStr::from_ptr(rjson).to_str().unwrap().to_string();
+        let over = CString::new(text.replace(
+            &format!("\"verified_at\":{NOW}"),
+            "\"verified_at\":9007199254740992",
+        ))
+        .unwrap();
+        assert_ne!(over.as_bytes(), text.as_bytes());
+        let mut receipt4 = std::ptr::null_mut();
+        let mut e4 = std::ptr::null_mut();
+        assert_ne!(ratify_receipt_from_json(over.as_ptr(), &mut receipt4, &mut e4), RatifyStatus::RatifyOk);
+        assert!(receipt4.is_null());
+        assert!(read_str(e4).contains("wire: integer 9007199254740992 outside the safe-integer range"));
+        let mut receipt5 = std::ptr::null_mut();
+        let mut e5 = std::ptr::null_mut();
+        let s5 = ratify_receipt_issue(bundle, result, root, std::ptr::null(), 0, 1 << 53, &mut receipt5, &mut e5);
+        assert_ne!(s5, RatifyStatus::RatifyOk);
+        assert!(receipt5.is_null());
+        assert!(read_str(e5).contains("outside the safe-integer range"));
+
         ratify_string_free(rjson);
         ratify_receipt_free(receipt2);
         ratify_receipt_free(receipt);

@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -49,6 +50,13 @@ func signCertBypassingIssuanceHygiene(cert *ratify.DelegationCert, priv ratify.H
 	if err != nil {
 		panic(fmt.Errorf("sign bytes for %s: %w", cert.CertID, err))
 	}
+	signCertOverBytes(cert, data, priv)
+}
+
+// signCertOverBytes signs the given bytes as the cert's signable. It lets a
+// fixture carry a signature over bytes the reference encoder refuses to
+// produce, so verifiers can be checked to refuse them too.
+func signCertOverBytes(cert *ratify.DelegationCert, data []byte, priv ratify.HybridPrivateKey) {
 	edSig := ed25519.Sign(priv.Ed25519, data)
 	mlSig := make([]byte, mldsa65.SignatureSize)
 	// Deterministic mode, no domain separator — identical to the SDK's
@@ -257,6 +265,15 @@ type fixture struct {
 	// Ed25519Acceptance carries the cases of the ed25519_acceptance kind.
 	Ed25519Acceptance *ed25519AcceptanceBlock `json:"ed25519_acceptance,omitempty"`
 	Expected          expectedBlock           `json:"expected"`
+
+	// wireRewrites edit the written JSON text, for a fixture whose wire
+	// spelling differs from what encoding/json writes (not serialized).
+	wireRewrites []wireRewrite
+}
+
+type wireRewrite struct {
+	from, to string
+	count    int
 }
 
 type expectedBlock struct {
@@ -356,13 +373,13 @@ type streamContextInput struct {
 // Absent (nil pointer) means "do not provide a rate counter at all" —
 // useful for the constraint_unverifiable path.
 type verifierContextInput struct {
-	CurrentLat               *float64 `json:"current_lat,omitempty"`
-	CurrentLon               *float64 `json:"current_lon,omitempty"`
-	CurrentAltM              *float64 `json:"current_alt_m,omitempty"`
-	CurrentSpeedMps          *float64 `json:"current_speed_mps,omitempty"`
-	RequestedAmount          *float64 `json:"requested_amount,omitempty"`
-	RequestedCurrency        string   `json:"requested_currency,omitempty"`
-	InvocationsInWindowCount *int     `json:"invocations_in_window_count,omitempty"`
+	CurrentLat               *vecFloat `json:"current_lat,omitempty"`
+	CurrentLon               *vecFloat `json:"current_lon,omitempty"`
+	CurrentAltM              *vecFloat `json:"current_alt_m,omitempty"`
+	CurrentSpeedMps          *vecFloat `json:"current_speed_mps,omitempty"`
+	RequestedAmount          *vecFloat `json:"requested_amount,omitempty"`
+	RequestedCurrency        string    `json:"requested_currency,omitempty"`
+	InvocationsInWindowCount *int      `json:"invocations_in_window_count,omitempty"`
 	// Resource context (SPEC §5.16). Presence of requested_resource_id
 	// implies HasResource=true in each SDK's native context.
 	RequestedResourceID string `json:"requested_resource_id,omitempty"`
@@ -371,7 +388,26 @@ type verifierContextInput struct {
 
 func intPtr(v int) *int { return &v }
 
-func f64(v float64) *float64 { return &v }
+// vecFloat is a context number in a fixture. JSON has no NaN or infinity,
+// so non-finite values are written as the strings "NaN", "Infinity" and
+// "-Infinity"; every harness maps those strings back to the IEEE-754 value.
+// Finite values stay ordinary JSON numbers.
+type vecFloat float64
+
+func (v vecFloat) MarshalJSON() ([]byte, error) {
+	f := float64(v)
+	switch {
+	case math.IsNaN(f):
+		return []byte(`"NaN"`), nil
+	case math.IsInf(f, 1):
+		return []byte(`"Infinity"`), nil
+	case math.IsInf(f, -1):
+		return []byte(`"-Infinity"`), nil
+	}
+	return json.Marshal(f)
+}
+
+func f64(v float64) *vecFloat { x := vecFloat(v); return &x }
 
 func boolPtr(v bool) *bool { return &v }
 
@@ -3219,6 +3255,38 @@ var fixtureGenerators = []func() *fixture{
 	genConstraintMaxRateDenied,
 	genConstraintUnknownDenied,
 	genConstraintGeoCircleEquatorOrigin,
+	genConstraintMaxAmountNaNDenied,
+	genConstraintMaxAmountNegativeInfinityDenied,
+	genConstraintMaxAmountNegativeDenied,
+	genConstraintMaxSpeedNaNDenied,
+	genConstraintMaxSpeedInfinityDenied,
+	genConstraintMaxSpeedNegativeDenied,
+	genConstraintGeoBBoxNaNDenied,
+	genConstraintGeoBBoxLonNaNDenied,
+	genConstraintGeoBBoxAltitudeNaNDenied,
+	genConstraintGeoCircleNaNDenied,
+	genConstraintGeoCircleLatitudeOutOfRangeDenied,
+	genConstraintGeoPolygonNaNDenied,
+	genTimeWindowBadStartPlusSign,
+	genTimeWindowBadStartFullWidthDigits,
+	genTimeWindowBadStartNonDigitByte,
+	genTimeWindowBadStartLeadingSpace,
+	genTimeWindowBadStartTrailingDot,
+	genConstraintCanonicalNumbers,
+	genConstraintMaxAmountMissingCurrency,
+	genConstraintMaxAmountAtCapAccept,
+	genConstraintMaxAmountRoundingTieDenied,
+	genConstraintMaxSpeedAtCapAccept,
+	genConstraintMaxSpeedNegativeZeroAccept,
+	genConstraintMaxSpeedHugeDenied,
+	genConstraintGeoBBoxNegativeAltitudeAccept,
+	genConstraintGeoCircleLongitudeOutOfRangeDenied,
+	genTimeWindowBadEndHour24,
+	genTimeWindowBadEndMinute60,
+	genTimeWindowBadEndTrailingSpace,
+	genTimeWindowBadStartAndUnknownZone,
+	genConstraintGeoCircleSeventeenDigitsAccept,
+	genConstraintMaxAmountBeyondSafeIntegerRejected,
 	genTransactionReceiptTwoPartyValid,
 	genRejectTransactionReceiptMissingPartySignature,
 	genRejectTransactionReceiptPartyTampered,
@@ -3279,8 +3347,453 @@ func writeFixture(dir string, fx *fixture) error {
 	if err != nil {
 		return err
 	}
+	for _, r := range fx.wireRewrites {
+		if n := strings.Count(string(data), r.from); n != r.count {
+			return fmt.Errorf("%s: wire rewrite %q matched %d times, want %d", fx.Name, r.from, n, r.count)
+		}
+		data = []byte(strings.ReplaceAll(string(data), r.from, r.to))
+	}
 	// Ensure trailing newline for POSIX-friendly diffs.
 	data = append(data, '\n')
 	path := filepath.Join(dir, fx.Name+".json")
 	return os.WriteFile(path, data, 0o644)
+}
+
+// ============================================================================
+// Non-finite and out-of-range context (GHSA-pfr2-gj44-62v6, SPEC §5.16)
+// ============================================================================
+//
+// A NaN compares false against every bound, so a verifier written as
+// "deny if value > max" lets a NaN through. Supplied context that is not a
+// usable number is unacceptable, not absent: every row below must fail
+// constraint_denied, never valid and never constraint_unverifiable. Each
+// fixture has a sibling control in the fixtures above that proves the
+// constraint is live.
+
+var (
+	nanF    = math.NaN()
+	posInfF = math.Inf(1)
+	negInfF = math.Inf(-1)
+)
+
+func buildContextFixture(name, desc, certID, scope string, c ratify.Constraint, ctx ratify.VerifierContext, capture *verifierContextInput) *fixture {
+	human := newEntity("human_root", 0x01)
+	agent := newEntity("agent", 0x02)
+	cert := buildCertWithConstraints(certID, human, agent, []string{scope},
+		[]ratify.Constraint{c}, fixtureIssuedAt, fixtureExpiresAt)
+	challenge := deterministicChallenge(name)
+	bundle := buildBundle(agent, []ratify.DelegationCert{cert}, challenge, fixtureNow)
+	fx := buildConstraintFixture(name, desc, []entity{human, agent},
+		[]ratify.DelegationCert{cert}, &bundle,
+		ratify.VerifyOptions{RequiredScope: scope, Now: unixTime(fixtureNow), Context: ctx},
+		capture)
+	if fx.Expected.VerifyResult == nil || fx.Expected.VerifyResult.IdentityStatus != ratify.IdentityStatusConstraintDenied {
+		panic(name + ": a non-finite or out-of-range context value must fail constraint_denied")
+	}
+	return fx
+}
+
+var (
+	amountUSD100 = ratify.Constraint{Type: ratify.ConstraintMaxAmount, MaxAmount: 100, Currency: "USD"}
+	speed10      = ratify.Constraint{Type: ratify.ConstraintMaxSpeedMps, MaxMps: 10}
+	bboxMedellin = ratify.Constraint{Type: ratify.ConstraintGeoBBox, MinLat: 6.0, MaxLat: 6.5, MinLon: -76.0, MaxLon: -75.5}
+	circleMed    = ratify.Constraint{Type: ratify.ConstraintGeoCircle, Lat: 6.25, Lon: -75.56, RadiusM: 1000}
+)
+
+func amountFixture(name, desc, certID string, amount float64) *fixture {
+	ctx := ratify.VerifierContext{RequestedAmount: amount, RequestedCurrency: "USD", HasAmount: true}
+	return buildContextFixture(name, desc, certID, ratify.ScopeTransactPurchase, amountUSD100, ctx,
+		&verifierContextInput{RequestedAmount: f64(amount), RequestedCurrency: "USD"})
+}
+
+func speedFixture(name, desc, certID string, speed float64) *fixture {
+	ctx := ratify.VerifierContext{CurrentSpeedMps: speed, HasSpeed: true}
+	return buildContextFixture(name, desc, certID, ratify.ScopeVehicleOperate, speed10, ctx,
+		&verifierContextInput{CurrentSpeedMps: f64(speed)})
+}
+
+func locationFixture(name, desc, certID string, c ratify.Constraint, lat, lon float64) *fixture {
+	ctx := ratify.VerifierContext{CurrentLat: lat, CurrentLon: lon, HasLocation: true}
+	return buildContextFixture(name, desc, certID, ratify.ScopeVehicleOperate, c, ctx,
+		&verifierContextInput{CurrentLat: f64(lat), CurrentLon: f64(lon)})
+}
+
+func genConstraintMaxAmountNaNDenied() *fixture {
+	return amountFixture("constraint_max_amount_nan_denied",
+		"max_amount 100 USD; requested amount is NaN. NaN compares false against the cap, "+
+			"so a naive check passes it. Must fail constraint_denied.",
+		"00000000-0000-0000-0000-000000000072", nanF)
+}
+
+func genConstraintMaxAmountNegativeInfinityDenied() *fixture {
+	return amountFixture("constraint_max_amount_negative_infinity_denied",
+		"max_amount 100 USD; requested amount is -Infinity. Must fail constraint_denied.",
+		"00000000-0000-0000-0000-000000000073", negInfF)
+}
+
+func genConstraintMaxAmountNegativeDenied() *fixture {
+	return amountFixture("constraint_max_amount_negative_denied",
+		"max_amount 100 USD; requested amount is -5. A negative amount is below every cap, "+
+			"so it must be refused as invalid context: constraint_denied.",
+		"00000000-0000-0000-0000-000000000074", -5)
+}
+
+func genConstraintMaxSpeedNaNDenied() *fixture {
+	return speedFixture("constraint_max_speed_mps_nan_denied",
+		"max_speed_mps 10; current speed is NaN. Must fail constraint_denied.",
+		"00000000-0000-0000-0000-000000000075", nanF)
+}
+
+func genConstraintMaxSpeedInfinityDenied() *fixture {
+	return speedFixture("constraint_max_speed_mps_infinity_denied",
+		"max_speed_mps 10; current speed is +Infinity. Must fail constraint_denied.",
+		"00000000-0000-0000-0000-000000000076", posInfF)
+}
+
+func genConstraintMaxSpeedNegativeDenied() *fixture {
+	return speedFixture("constraint_max_speed_mps_negative_denied",
+		"max_speed_mps 10; current speed is -1. Speed is a magnitude, so a negative value "+
+			"is invalid context: constraint_denied.",
+		"00000000-0000-0000-0000-000000000077", -1)
+}
+
+func genConstraintGeoBBoxNaNDenied() *fixture {
+	return locationFixture("constraint_geo_bbox_nan_denied",
+		"geo_bbox around Medellin; current lat and lon are NaN (for example a GNSS receiver "+
+			"with no fix). Must fail constraint_denied.",
+		"00000000-0000-0000-0000-000000000078", bboxMedellin, nanF, nanF)
+}
+
+func genConstraintGeoBBoxLonNaNDenied() *fixture {
+	return locationFixture("constraint_geo_bbox_lon_nan_denied",
+		"geo_bbox around Medellin; latitude is inside the box, longitude is NaN. "+
+			"Must fail constraint_denied.",
+		"00000000-0000-0000-0000-000000000079", bboxMedellin, 6.25, nanF)
+}
+
+func genConstraintGeoBBoxAltitudeNaNDenied() *fixture {
+	c := bboxMedellin
+	c.MinAltM, c.MaxAltM = 0, 120
+	ctx := ratify.VerifierContext{CurrentLat: 6.25, CurrentLon: -75.75, CurrentAltM: nanF, HasLocation: true}
+	return buildContextFixture("constraint_geo_bbox_altitude_nan_denied",
+		"geo_bbox around Medellin with altitude bounds [0, 120] m; position is inside, "+
+			"altitude is NaN. Must fail constraint_denied.",
+		"00000000-0000-0000-0000-00000000007a", ratify.ScopeVehicleOperate, c, ctx,
+		&verifierContextInput{CurrentLat: f64(6.25), CurrentLon: f64(-75.75), CurrentAltM: f64(nanF)})
+}
+
+func genConstraintGeoCircleNaNDenied() *fixture {
+	return locationFixture("constraint_geo_circle_nan_denied",
+		"geo_circle 1 km around Medellin; current latitude is NaN, so the haversine "+
+			"distance is NaN. Must fail constraint_denied.",
+		"00000000-0000-0000-0000-00000000007b", circleMed, nanF, -75.56)
+}
+
+func genConstraintGeoCircleLatitudeOutOfRangeDenied() *fixture {
+	return locationFixture("constraint_geo_circle_latitude_out_of_range_denied",
+		"geo_circle 1 km around Medellin; current latitude is 366.25. The haversine formula "+
+			"is periodic and would place this at 6.25, inside the circle. Coordinates outside "+
+			"[-90, 90] / [-180, 180] are invalid context: constraint_denied.",
+		"00000000-0000-0000-0000-00000000007c", circleMed, 366.25, -75.56)
+}
+
+func genConstraintGeoPolygonNaNDenied() *fixture {
+	poly := ratify.Constraint{Type: ratify.ConstraintGeoPolygon, Points: [][2]float64{
+		{6.0, -76.0}, {6.0, -75.5}, {6.5, -75.5}, {6.5, -76.0},
+	}}
+	return locationFixture("constraint_geo_polygon_nan_denied",
+		"geo_polygon around Medellin; current lat and lon are NaN. Must fail constraint_denied.",
+		"00000000-0000-0000-0000-00000000007d", poly, nanF, nanF)
+}
+
+// ============================================================================
+// Malformed time_window HH:MM (SPEC §5.7.2)
+// ============================================================================
+//
+// start and end are exactly two ASCII digits, a colon and two ASCII digits.
+// Each row is a spelling that one SDK's number parser used to accept: Python
+// int() takes "+9" and full-width digits, Rust i32::parse takes "+9", JS
+// Number() takes " 9" and "9.", and Go's byte arithmetic read "1/" as 09.
+
+func timeWindowBadStartFixture(name, desc, certID, start string) *fixture {
+	c := ratify.Constraint{Type: ratify.ConstraintTimeWindow, Start: start, End: "17:00", TZ: "UTC"}
+	fx := buildContextFixture(name, desc, certID, ratify.ScopeInfrastructureMonitor, c,
+		ratify.VerifierContext{}, &verifierContextInput{})
+	if want := "bad start time: " + start; !strings.HasSuffix(fx.Expected.VerifyResult.ErrorReason, want) {
+		panic(name + ": expected error_reason ending in " + want)
+	}
+	return fx
+}
+
+func genTimeWindowBadStartPlusSign() *fixture {
+	return timeWindowBadStartFixture("constraint_time_window_bad_start_plus_sign",
+		"time_window start \"+9:00\" is not HH:MM; must fail constraint_denied, never read as 09:00.",
+		"00000000-0000-0000-0000-00000000007e", "+9:00")
+}
+
+func genTimeWindowBadStartFullWidthDigits() *fixture {
+	return timeWindowBadStartFixture("constraint_time_window_bad_start_full_width_digits",
+		"time_window start uses full-width digits (U+FF10, U+FF19); only ASCII digits are HH:MM. constraint_denied.",
+		"00000000-0000-0000-0000-00000000007f", "\uff10\uff19:00")
+}
+
+func genTimeWindowBadStartNonDigitByte() *fixture {
+	return timeWindowBadStartFixture("constraint_time_window_bad_start_non_digit_byte",
+		"time_window start \"1/:00\": '/' is the byte before '0', so digit arithmetic without a check reads 09:00. constraint_denied.",
+		"00000000-0000-0000-0000-000000000080", "1/:00")
+}
+
+func genTimeWindowBadStartLeadingSpace() *fixture {
+	return timeWindowBadStartFixture("constraint_time_window_bad_start_leading_space",
+		"time_window start \" 9:00\" has a leading space instead of a zero. constraint_denied.",
+		"00000000-0000-0000-0000-000000000081", " 9:00")
+}
+
+func genTimeWindowBadStartTrailingDot() *fixture {
+	return timeWindowBadStartFixture("constraint_time_window_bad_start_trailing_dot",
+		"time_window start \"9.:00\" is not two digits. constraint_denied.",
+		"00000000-0000-0000-0000-000000000082", "9.:00")
+}
+
+// constraint_canonical_numbers pins how every SDK writes constraint floats
+// into the signed bytes (SPEC §6.1, RFC 8785: ECMAScript Number::toString).
+// Each value sits where an SDK used to differ: 1e-5 (Python wrote 1e-05),
+// -1e-7 (Rust wrote -0.0000001), -0 (Go wrote -0), 2.5e-7, 1e21 (Python and
+// Rust wrote the integer digits), and 1608882928643910.25, which lies exactly
+// between two 17-digit strings that both round-trip: RFC 8785 takes the one
+// ending in an even digit, ...910.2, where Rust's shortest printer gave .3. Every SDK must
+// rebuild byte-identical delegation_sign_bytes and accept the bundle.
+func genConstraintCanonicalNumbers() *fixture {
+	human := newEntity("human_root", 0x01)
+	agent := newEntity("agent", 0x02)
+	constraints := []ratify.Constraint{
+		{Type: ratify.ConstraintGeoCircle, Lat: 0.00001, Lon: -0.0000001, RadiusM: 1608882928643910.25},
+		{Type: ratify.ConstraintGeoBBox, MinLat: math.Copysign(0, -1), MaxLat: 0.00001, MinLon: -0.0000001, MaxLon: 0.00000025},
+		{Type: ratify.ConstraintMaxAmount, MaxAmount: 1e21, Currency: "USD"},
+	}
+	cert := buildCertWithConstraints("00000000-0000-0000-0000-000000000083", human, agent,
+		[]string{ratify.ScopeTransactPurchase}, constraints, fixtureIssuedAt, fixtureExpiresAt)
+	name := "constraint_canonical_numbers"
+	bundle := buildBundle(agent, []ratify.DelegationCert{cert}, deterministicChallenge(name), fixtureNow)
+	ctx := ratify.VerifierContext{CurrentLat: 0, CurrentLon: 0, HasLocation: true,
+		RequestedAmount: 1, RequestedCurrency: "USD", HasAmount: true}
+	fx := buildConstraintFixture(name,
+		"Constraint floats that SDKs used to canonicalize differently (1e-5, -1e-7, -0, 2.5e-7, 1e21, and a value halfway between two shortest digit strings). "+
+			"Every SDK must rebuild the same signed bytes (RFC 8785 number form) and accept.",
+		[]entity{human, agent}, []ratify.DelegationCert{cert}, &bundle,
+		ratify.VerifyOptions{RequiredScope: ratify.ScopeTransactPurchase, Now: unixTime(fixtureNow), Context: ctx},
+		&verifierContextInput{CurrentLat: f64(0), CurrentLon: f64(0), RequestedAmount: f64(1), RequestedCurrency: "USD"})
+	if !fx.Expected.VerifyResult.Valid {
+		panic(name + ": reference verifier must accept: " + fx.Expected.VerifyResult.ErrorReason)
+	}
+	return fx
+}
+
+// ============================================================================
+// Boundaries, presence and error text (cross-SDK agreement)
+// ============================================================================
+
+// buildExpectFixture builds a one-constraint fixture and checks the reference
+// verdict: wantStatus "" means the bundle must be accepted; otherwise the
+// identity_status must match and error_reason must end with wantSuffix.
+func buildExpectFixture(name, desc, certID, scope string, c ratify.Constraint, ctx ratify.VerifierContext, capture *verifierContextInput, wantStatus, wantSuffix string) *fixture {
+	human := newEntity("human_root", 0x01)
+	agent := newEntity("agent", 0x02)
+	cert := buildCertWithConstraints(certID, human, agent, []string{scope},
+		[]ratify.Constraint{c}, fixtureIssuedAt, fixtureExpiresAt)
+	bundle := buildBundle(agent, []ratify.DelegationCert{cert}, deterministicChallenge(name), fixtureNow)
+	fx := buildConstraintFixture(name, desc, []entity{human, agent},
+		[]ratify.DelegationCert{cert}, &bundle,
+		ratify.VerifyOptions{RequiredScope: scope, Now: unixTime(fixtureNow), Context: ctx}, capture)
+	got := fx.Expected.VerifyResult
+	switch {
+	case wantStatus == "" && got.Valid:
+	case wantStatus != "" && !got.Valid && got.IdentityStatus == wantStatus && strings.HasSuffix(got.ErrorReason, wantSuffix):
+	default:
+		panic(fmt.Errorf("%s: reference verifier returned valid=%v %s %q", name, got.Valid, got.IdentityStatus, got.ErrorReason))
+	}
+	return fx
+}
+
+func genConstraintMaxAmountMissingCurrency() *fixture {
+	ctx := ratify.VerifierContext{RequestedAmount: 50, HasAmount: true}
+	return buildExpectFixture("constraint_max_amount_missing_currency",
+		"max_amount 100 USD; the context has an amount but no currency. The currency is absent context: constraint_unverifiable.",
+		"00000000-0000-0000-0000-000000000084", ratify.ScopeTransactPurchase, amountUSD100, ctx,
+		&verifierContextInput{RequestedAmount: f64(50)},
+		ratify.IdentityStatusConstraintUnverifiable, "no requested currency in context")
+}
+
+func genConstraintMaxAmountAtCapAccept() *fixture {
+	ctx := ratify.VerifierContext{RequestedAmount: 100, RequestedCurrency: "USD", HasAmount: true}
+	return buildExpectFixture("constraint_max_amount_at_cap_accept",
+		"max_amount 100 USD; requested exactly 100 USD. The cap is inclusive: accepted.",
+		"00000000-0000-0000-0000-000000000085", ratify.ScopeTransactPurchase, amountUSD100, ctx,
+		&verifierContextInput{RequestedAmount: f64(100), RequestedCurrency: "USD"}, "", "")
+}
+
+func genConstraintMaxAmountRoundingTieDenied() *fixture {
+	c := ratify.Constraint{Type: ratify.ConstraintMaxAmount, MaxAmount: 1.115, Currency: "USD"}
+	ctx := ratify.VerifierContext{RequestedAmount: 1.125, RequestedCurrency: "USD", HasAmount: true}
+	return buildExpectFixture("constraint_max_amount_rounding_tie_denied",
+		"max_amount 1.115 USD; requested 1.125 USD is over the cap. 1.125 is an exact binary tie at two decimals: "+
+			"error_reason rounds it half to even (1.12), as Go, Python and Rust format it.",
+		"00000000-0000-0000-0000-000000000086", ratify.ScopeTransactPurchase, c, ctx,
+		&verifierContextInput{RequestedAmount: f64(1.125), RequestedCurrency: "USD"},
+		ratify.IdentityStatusConstraintDenied, "amount 1.12 USD exceeds max 1.11 USD")
+}
+
+func genConstraintMaxSpeedAtCapAccept() *fixture {
+	ctx := ratify.VerifierContext{CurrentSpeedMps: 10, HasSpeed: true}
+	return buildExpectFixture("constraint_max_speed_mps_at_cap_accept",
+		"max_speed_mps 10; current speed exactly 10. The cap is inclusive: accepted.",
+		"00000000-0000-0000-0000-000000000087", ratify.ScopeVehicleOperate, speed10, ctx,
+		&verifierContextInput{CurrentSpeedMps: f64(10)}, "", "")
+}
+
+func genConstraintMaxSpeedNegativeZeroAccept() *fixture {
+	negZero := math.Copysign(0, -1)
+	ctx := ratify.VerifierContext{CurrentSpeedMps: negZero, HasSpeed: true}
+	return buildExpectFixture("constraint_max_speed_mps_negative_zero_accept",
+		"max_speed_mps 10; current speed is -0, which is zero, not negative: accepted.",
+		"00000000-0000-0000-0000-000000000088", ratify.ScopeVehicleOperate, speed10, ctx,
+		&verifierContextInput{CurrentSpeedMps: f64(negZero)}, "", "")
+}
+
+func genConstraintMaxSpeedHugeDenied() *fixture {
+	ctx := ratify.VerifierContext{CurrentSpeedMps: 2.5e21, HasSpeed: true}
+	return buildExpectFixture("constraint_max_speed_mps_huge_denied",
+		"max_speed_mps 10; current speed 2.5e21. Denied, and error_reason writes the speed in fixed notation in every SDK.",
+		"00000000-0000-0000-0000-000000000089", ratify.ScopeVehicleOperate, speed10, ctx,
+		&verifierContextInput{CurrentSpeedMps: f64(2.5e21)},
+		ratify.IdentityStatusConstraintDenied, "speed 2500000000000000000000.00mps exceeds max 10.00mps")
+}
+
+func genConstraintGeoBBoxNegativeAltitudeAccept() *fixture {
+	c := bboxMedellin
+	c.MinAltM, c.MaxAltM = -50, 120
+	ctx := ratify.VerifierContext{CurrentLat: 6.25, CurrentLon: -75.75, CurrentAltM: -10, HasLocation: true}
+	return buildExpectFixture("constraint_geo_bbox_negative_altitude_accept",
+		"geo_bbox with altitude bounds [-50, 120] m; altitude -10 m (below sea level) is a valid value inside the bounds: accepted.",
+		"00000000-0000-0000-0000-00000000008a", ratify.ScopeVehicleOperate, c, ctx,
+		&verifierContextInput{CurrentLat: f64(6.25), CurrentLon: f64(-75.75), CurrentAltM: f64(-10)}, "", "")
+}
+
+func genConstraintGeoCircleLongitudeOutOfRangeDenied() *fixture {
+	ctx := ratify.VerifierContext{CurrentLat: 6.25, CurrentLon: 284.44, HasLocation: true}
+	return buildExpectFixture("constraint_geo_circle_longitude_out_of_range_denied",
+		"geo_circle 1 km around Medellin; longitude 284.44 is -75.56 plus 360, which the periodic haversine formula "+
+			"would place inside. Out of [-180, 180]: constraint_denied.",
+		"00000000-0000-0000-0000-00000000008b", ratify.ScopeVehicleOperate, circleMed, ctx,
+		&verifierContextInput{CurrentLat: f64(6.25), CurrentLon: f64(284.44)},
+		ratify.IdentityStatusConstraintDenied, "invalid current location: latitude must be within [-90, 90] and longitude within [-180, 180]")
+}
+
+func timeWindowFixture(name, desc, certID, start, end, tz, wantSuffix string) *fixture {
+	c := ratify.Constraint{Type: ratify.ConstraintTimeWindow, Start: start, End: end, TZ: tz}
+	return buildExpectFixture(name, desc, certID, ratify.ScopeInfrastructureMonitor, c,
+		ratify.VerifierContext{}, &verifierContextInput{}, ratify.IdentityStatusConstraintDenied, wantSuffix)
+}
+
+func genTimeWindowBadEndHour24() *fixture {
+	return timeWindowFixture("constraint_time_window_bad_end_hour_24",
+		"time_window end \"24:00\": hours run 00-23. constraint_denied.",
+		"00000000-0000-0000-0000-00000000008c", "09:00", "24:00", "UTC", "bad end time: 24:00")
+}
+
+func genTimeWindowBadEndMinute60() *fixture {
+	return timeWindowFixture("constraint_time_window_bad_end_minute_60",
+		"time_window end \"09:60\": minutes run 00-59. constraint_denied.",
+		"00000000-0000-0000-0000-00000000008d", "09:00", "09:60", "UTC", "bad end time: 09:60")
+}
+
+func genTimeWindowBadEndTrailingSpace() *fixture {
+	return timeWindowFixture("constraint_time_window_bad_end_trailing_space",
+		"time_window end \"17:00 \" has a trailing space. constraint_denied.",
+		"00000000-0000-0000-0000-00000000008e", "09:00", "17:00 ", "UTC", "bad end time: 17:00 ")
+}
+
+func genTimeWindowBadStartAndUnknownZone() *fixture {
+	return timeWindowFixture("constraint_time_window_bad_start_and_unknown_zone",
+		"time_window with a bad start and a zone that is not an IANA name. Every SDK checks start, end, then zone, "+
+			"so the start is reported.",
+		"00000000-0000-0000-0000-00000000008f", "+9:00", "17:00", "Mars/Olympus", "bad start time: +9:00")
+}
+
+func genConstraintGeoCircleSeventeenDigitsAccept() *fixture {
+	// 17 significant digits: a JSON parser that is not correctly rounded
+	// reads this one binary step off and rebuilds different signed bytes.
+	c := ratify.Constraint{Type: ratify.ConstraintGeoCircle, Lat: -19.971749711342042, Lon: 12.336305790755759, RadiusM: 1000}
+	ctx := ratify.VerifierContext{CurrentLat: -19.971749711342042, CurrentLon: 12.336305790755759, HasLocation: true}
+	return buildExpectFixture("constraint_geo_circle_seventeen_digits_accept",
+		"geo_circle whose center has 17 significant digits; the agent is at the center. Every SDK must parse the "+
+			"numbers exactly to rebuild the signed bytes: accepted.",
+		"00000000-0000-0000-0000-000000000090", ratify.ScopeVehicleOperate, c, ctx,
+		&verifierContextInput{CurrentLat: f64(-19.971749711342042), CurrentLon: f64(12.336305790755759)}, "", "")
+}
+
+func genConstraintMaxAmountBeyondSafeIntegerRejected() *fixture {
+	const name = "constraint_max_amount_beyond_safe_integer_rejected"
+	human := newEntity("human_root", 0x01)
+	agent := newEntity("agent", 0x02)
+	cert := buildCertWithConstraints("00000000-0000-0000-0000-000000000091", human, agent,
+		[]string{ratify.ScopeTransactPurchase},
+		[]ratify.Constraint{{Type: ratify.ConstraintMaxAmount, MaxAmount: 1e15, Currency: "USD"}},
+		fixtureIssuedAt, fixtureExpiresAt)
+	// Sign the bytes an encoder without the safe-integer rule wrote for a
+	// bound of 1e16: the integer token 10000000000000000. SPEC §6.2 forbids
+	// that token, so every verifier must refuse to rebuild these bytes.
+	data, err := ratify.DelegationSignBytes(&cert)
+	if err != nil {
+		panic(err)
+	}
+	const okBound, badBound = `"max_amount":1000000000000000,`, `"max_amount":10000000000000000,`
+	if strings.Count(string(data), okBound) != 1 {
+		panic(name + ": bound not found in sign bytes")
+	}
+	signCertOverBytes(&cert, []byte(strings.Replace(string(data), okBound, badBound, 1)), human.priv)
+	cert.Constraints[0].MaxAmount = 1e16
+
+	bundle := buildBundle(agent, []ratify.DelegationCert{cert}, deterministicChallenge(name), fixtureNow)
+	opts := ratify.VerifyOptions{
+		RequiredScope: ratify.ScopeTransactPurchase,
+		Now:           unixTime(fixtureNow),
+		Context:       ratify.VerifierContext{RequestedAmount: 50, RequestedCurrency: "USD", HasAmount: true},
+	}
+	result := ratify.Verify(&bundle, opts)
+	const wantReason = "bad_signature: cert 0: serializing delegation for verification: canonical JSON: " +
+		"integer 10000000000000000 outside the safe-integer range [-(2^53-1), 2^53-1]"
+	if result.Valid || string(result.IdentityStatus) != "invalid" || result.ErrorReason != wantReason {
+		panic(fmt.Errorf("%s: reference verifier returned valid=%v %s %q", name, result.Valid, result.IdentityStatus, result.ErrorReason))
+	}
+	challengeBytes := ratify.ChallengeSignBytesWithStream(bundle.Challenge, bundle.ChallengeAt, bundle.SessionContext, bundle.StreamID, bundle.StreamSeq)
+	return &fixture{
+		Name: name,
+		Description: "max_amount 1e16 USD, spelled 1e+16 on the wire, signed over the bytes an encoder without the " +
+			"safe-integer rule wrote (the integer 10000000000000000). Canonical JSON may not contain an integer " +
+			"beyond 2^53-1 (SPEC §6.2), so every SDK refuses to build these signed bytes: bad_signature. The " +
+			"expected delegation_sign_bytes_hex entry is empty because building the bytes must fail.",
+		ProtocolVersion: ratify.ProtocolVersion,
+		Kind:            "verify",
+		Entities:        []entity{human, agent},
+		Timestamps: map[string]int64{
+			"verifier_now": fixtureNow,
+			"challenge_at": bundle.ChallengeAt,
+		},
+		ChallengeHex:    hex.EncodeToString(bundle.Challenge),
+		CertChain:       []ratify.DelegationCert{cert},
+		Bundle:          &bundle,
+		VerifierContext: &verifierContextInput{RequestedAmount: f64(50), RequestedCurrency: "USD"},
+		Expected: expectedBlock{
+			DelegationSignBytesHex: []string{""},
+			ChallengeSignBytesHex:  hex.EncodeToString(challengeBytes),
+			VerifyOptions:          &verifyOptionsInput{RequiredScope: ratify.ScopeTransactPurchase, Now: fixtureNow},
+			VerifyResult:           &result,
+		},
+		// encoding/json writes 1e16 as 10000000000000000, which strict wire
+		// decoders reject as an out-of-range integer. Spell it 1e+16, the
+		// form a float-writing JSON encoder produces, so the cert decodes
+		// and the refusal happens when the signed bytes are rebuilt.
+		wireRewrites: []wireRewrite{{`"max_amount": 10000000000000000,`, `"max_amount": 1e+16,`, 2}},
+	}
 }

@@ -278,7 +278,7 @@ pub unsafe extern "C" fn ratify_session_token_verify(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            let token: SessionToken = match serde_json::from_str(&token_str) {
+            let token: SessionToken = match crate::wire_from_str(&token_str) {
                 Ok(t) => t,
                 Err(e) => return json_err(err_out, "token_json", e),
             };
@@ -311,7 +311,7 @@ pub unsafe extern "C" fn ratify_session_token_to_json(
             set_err(err_out, "handle is null");
             return std::ptr::null_mut();
         }
-        match serde_json::to_string(&(*handle).0) {
+        match crate::wire_to_string(&(*handle).0) {
             Ok(s) => new_cstring(&s),
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -342,7 +342,7 @@ pub unsafe extern "C" fn ratify_session_token_from_json(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            match serde_json::from_str::<SessionToken>(&s) {
+            match crate::wire_from_str::<SessionToken>(&s) {
                 Ok(t) => {
                     *out = Box::into_raw(Box::new(RatifySessionToken(t)));
                     RatifyStatus::RatifyOk
@@ -526,7 +526,7 @@ pub unsafe extern "C" fn ratify_receipt_verify(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            let r: VerificationReceipt = match serde_json::from_str(&s) {
+            let r: VerificationReceipt = match crate::wire_from_str(&s) {
                 Ok(r) => r,
                 Err(e) => return json_err(err_out, "receipt_json", e),
             };
@@ -620,7 +620,7 @@ pub unsafe extern "C" fn ratify_receipt_to_json(
             set_err(err_out, &e);
             return std::ptr::null_mut();
         }
-        match serde_json::to_string(&(*handle).0) {
+        match crate::wire_to_string(&(*handle).0) {
             Ok(s) => new_cstring(&s),
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -651,7 +651,7 @@ pub unsafe extern "C" fn ratify_receipt_from_json(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            match serde_json::from_str::<VerificationReceipt>(&s) {
+            match crate::wire_from_str::<VerificationReceipt>(&s) {
                 Ok(r) => {
                     // SPEC §17.5: reject a structurally-invalid wire receipt (wrong
                     // hash/key lengths, unknown decision, wrong version) here — the
@@ -716,7 +716,7 @@ pub unsafe extern "C" fn ratify_revocation_list_issue(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            let revoked_certs: Vec<String> = match serde_json::from_str(&certs_str) {
+            let revoked_certs: Vec<String> = match crate::wire_from_str(&certs_str) {
                 Ok(v) => v,
                 Err(e) => return json_err(err_out, "revoked_certs_json", e),
             };
@@ -731,7 +731,10 @@ pub unsafe extern "C" fn ratify_revocation_list_issue(
                     ml_dsa_65: vec![0u8; 3309],
                 },
             };
-            issue_revocation_list(&mut list, &issuer_ref.1);
+            if let Err(e) = issue_revocation_list(&mut list, &issuer_ref.1) {
+                set_err(err_out, &e);
+                return RatifyStatus::RatifyErrBadArgument;
+            }
             *out = Box::into_raw(Box::new(RatifyRevocationList(list)));
             RatifyStatus::RatifyOk
         },
@@ -765,11 +768,11 @@ pub unsafe extern "C" fn ratify_revocation_list_verify(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            let list: RevocationList = match serde_json::from_str(&list_str) {
+            let list: RevocationList = match crate::wire_from_str(&list_str) {
                 Ok(l) => l,
                 Err(e) => return json_err(err_out, "list_json", e),
             };
-            let pub_key: HybridPublicKey = match serde_json::from_str(&pub_str) {
+            let pub_key: HybridPublicKey = match crate::wire_from_str(&pub_str) {
                 Ok(k) => k,
                 Err(e) => return json_err(err_out, "issuer_pub_json", e),
             };
@@ -816,7 +819,7 @@ pub unsafe extern "C" fn ratify_revocation_list_to_json(
             set_err(err_out, "handle is null");
             return std::ptr::null_mut();
         }
-        match serde_json::to_string(&(*handle).0) {
+        match crate::wire_to_string(&(*handle).0) {
             Ok(s) => new_cstring(&s),
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -847,7 +850,7 @@ pub unsafe extern "C" fn ratify_revocation_list_from_json(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            match serde_json::from_str::<RevocationList>(&s) {
+            match crate::wire_from_str::<RevocationList>(&s) {
                 Ok(l) => {
                     *out = Box::into_raw(Box::new(RatifyRevocationList(l)));
                     RatifyStatus::RatifyOk
@@ -904,7 +907,7 @@ pub unsafe extern "C" fn ratify_revocation_push_issue(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            let entries: Vec<String> = match serde_json::from_str(&entries_str) {
+            let entries: Vec<String> = match crate::wire_from_str(&entries_str) {
                 Ok(v) => v,
                 Err(e) => return json_err(err_out, "new_revoked_json", e),
             };
@@ -919,7 +922,10 @@ pub unsafe extern "C" fn ratify_revocation_push_issue(
                     ml_dsa_65: vec![0u8; 3309],
                 },
             };
-            issue_revocation_push(&mut push, &issuer_ref.1);
+            if let Err(e) = issue_revocation_push(&mut push, &issuer_ref.1) {
+                set_err(err_out, &e);
+                return RatifyStatus::RatifyErrBadArgument;
+            }
             *out = Box::into_raw(Box::new(RatifyRevocationPush(push)));
             RatifyStatus::RatifyOk
         },
@@ -951,11 +957,11 @@ pub unsafe extern "C" fn ratify_revocation_push_verify(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            let push: RevocationPush = match serde_json::from_str(&push_str) {
+            let push: RevocationPush = match crate::wire_from_str(&push_str) {
                 Ok(p) => p,
                 Err(e) => return json_err(err_out, "push_json", e),
             };
-            let pub_key: HybridPublicKey = match serde_json::from_str(&pub_str) {
+            let pub_key: HybridPublicKey = match crate::wire_from_str(&pub_str) {
                 Ok(k) => k,
                 Err(e) => return json_err(err_out, "issuer_pub_json", e),
             };
@@ -980,7 +986,7 @@ pub unsafe extern "C" fn ratify_revocation_push_to_json(
             set_err(err_out, "handle is null");
             return std::ptr::null_mut();
         }
-        match serde_json::to_string(&(*handle).0) {
+        match crate::wire_to_string(&(*handle).0) {
             Ok(s) => new_cstring(&s),
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -1011,7 +1017,7 @@ pub unsafe extern "C" fn ratify_revocation_push_from_json(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            match serde_json::from_str::<RevocationPush>(&s) {
+            match crate::wire_from_str::<RevocationPush>(&s) {
                 Ok(p) => {
                     *out = Box::into_raw(Box::new(RatifyRevocationPush(p)));
                     RatifyStatus::RatifyOk
@@ -1089,7 +1095,10 @@ pub unsafe extern "C" fn ratify_witness_entry_issue(
                     ml_dsa_65: vec![0u8; 3309],
                 },
             };
-            issue_witness_entry(&mut entry, &witness_ref.1);
+            if let Err(e) = issue_witness_entry(&mut entry, &witness_ref.1) {
+                set_err(err_out, &e);
+                return RatifyStatus::RatifyErrBadArgument;
+            }
             *out = Box::into_raw(Box::new(RatifyWitnessEntry(entry)));
             RatifyStatus::RatifyOk
         },
@@ -1121,11 +1130,11 @@ pub unsafe extern "C" fn ratify_witness_entry_verify(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            let entry: WitnessEntry = match serde_json::from_str(&entry_str) {
+            let entry: WitnessEntry = match crate::wire_from_str(&entry_str) {
                 Ok(e) => e,
                 Err(e) => return json_err(err_out, "entry_json", e),
             };
-            let pub_key: HybridPublicKey = match serde_json::from_str(&pub_str) {
+            let pub_key: HybridPublicKey = match crate::wire_from_str(&pub_str) {
                 Ok(k) => k,
                 Err(e) => return json_err(err_out, "witness_pub_json", e),
             };
@@ -1150,7 +1159,7 @@ pub unsafe extern "C" fn ratify_witness_entry_to_json(
             set_err(err_out, "handle is null");
             return std::ptr::null_mut();
         }
-        match serde_json::to_string(&(*handle).0) {
+        match crate::wire_to_string(&(*handle).0) {
             Ok(s) => new_cstring(&s),
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -1181,7 +1190,7 @@ pub unsafe extern "C" fn ratify_witness_entry_from_json(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            match serde_json::from_str::<WitnessEntry>(&s) {
+            match crate::wire_from_str::<WitnessEntry>(&s) {
                 Ok(e) => {
                     *out = Box::into_raw(Box::new(RatifyWitnessEntry(e)));
                     RatifyStatus::RatifyOk
@@ -1263,7 +1272,10 @@ pub unsafe extern "C" fn ratify_key_rotation_issue(
             // issue_key_rotation_statement panics, writing nothing, only if
             // a signature fails the signer-output check (SPEC §8.1); the
             // guard returns an error and clears `out`.
-            issue_key_rotation_statement(&mut stmt, &old_ref.1, &new_ref.1);
+            if let Err(e) = issue_key_rotation_statement(&mut stmt, &old_ref.1, &new_ref.1) {
+                set_err(err_out, &e);
+                return RatifyStatus::RatifyErrBadArgument;
+            }
             *out = Box::into_raw(Box::new(RatifyKeyRotation(stmt)));
             RatifyStatus::RatifyOk
         },
@@ -1287,7 +1299,7 @@ pub unsafe extern "C" fn ratify_key_rotation_verify(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            let stmt: KeyRotationStatement = match serde_json::from_str(&s) {
+            let stmt: KeyRotationStatement = match crate::wire_from_str(&s) {
                 Ok(st) => st,
                 Err(e) => return json_err(err_out, "stmt_json", e),
             };
@@ -1310,7 +1322,7 @@ pub unsafe extern "C" fn ratify_key_rotation_to_json(
             set_err(err_out, "handle is null");
             return std::ptr::null_mut();
         }
-        match serde_json::to_string(&(*handle).0) {
+        match crate::wire_to_string(&(*handle).0) {
             Ok(s) => new_cstring(&s),
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -1341,7 +1353,7 @@ pub unsafe extern "C" fn ratify_key_rotation_from_json(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            match serde_json::from_str::<KeyRotationStatement>(&s) {
+            match crate::wire_from_str::<KeyRotationStatement>(&s) {
                 Ok(st) => {
                     *out = Box::into_raw(Box::new(RatifyKeyRotation(st)));
                     RatifyStatus::RatifyOk
@@ -1390,7 +1402,7 @@ pub unsafe extern "C" fn ratify_scope_has(
                 Ok(s) => s,
                 Err(_) => return 0,
             };
-            let granted: Vec<String> = match serde_json::from_str(granted_str) {
+            let granted: Vec<String> = match crate::wire_from_str(granted_str) {
                 Ok(v) => v,
                 Err(_) => return 0,
             };
@@ -1433,7 +1445,7 @@ pub unsafe extern "C" fn ratify_scopes_expand(
             Some(s) => s,
             None => return std::ptr::null_mut(),
         };
-        let scopes: Vec<String> = match serde_json::from_str(&s) {
+        let scopes: Vec<String> = match crate::wire_from_str(&s) {
             Ok(v) => v,
             Err(e) => {
                 set_err(err_out, &format!("scopes_json: {e}"));
@@ -1441,7 +1453,7 @@ pub unsafe extern "C" fn ratify_scopes_expand(
             }
         };
         let expanded = expand_scopes(&scopes);
-        match serde_json::to_string(&expanded) {
+        match crate::wire_to_string(&expanded) {
             Ok(out) => new_cstring(&out),
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -1483,7 +1495,7 @@ pub unsafe extern "C" fn ratify_scopes_intersect(
                     return std::ptr::null_mut();
                 }
             };
-            match serde_json::from_str::<Vec<String>>(s) {
+            match crate::wire_from_str::<Vec<String>>(s) {
                 Ok(v) => parsed.push(v),
                 Err(e) => {
                     set_err(err_out, &format!("scope_arrays_json[{i}]: {e}"));
@@ -1493,7 +1505,7 @@ pub unsafe extern "C" fn ratify_scopes_intersect(
         }
         let refs: Vec<&[String]> = parsed.iter().map(|v| v.as_slice()).collect();
         let result = intersect_scopes(&refs);
-        match serde_json::to_string(&result) {
+        match crate::wire_to_string(&result) {
             Ok(out) => new_cstring(&out),
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -1518,7 +1530,7 @@ pub unsafe extern "C" fn ratify_scopes_validate(scopes_json: *const c_char) -> *
             Ok(s) => s,
             Err(_) => return new_cstring("scopes_json invalid UTF-8"),
         };
-        let scopes: Vec<String> = match serde_json::from_str(s) {
+        let scopes: Vec<String> = match crate::wire_from_str(s) {
             Ok(v) => v,
             Err(e) => return new_cstring(&format!("scopes_json: {e}")),
         };
@@ -1540,7 +1552,7 @@ pub unsafe extern "C" fn ratify_scopes_validate(scopes_json: *const c_char) -> *
 #[no_mangle]
 pub extern "C" fn ratify_scope_vocabulary() -> *mut c_char {
     crate::guard::guard_ptr(std::ptr::null_mut(), move || {
-        match serde_json::to_string(&vocabulary()) {
+        match crate::wire_to_string(&vocabulary()) {
             Ok(out) => new_cstring(&out),
             Err(_) => std::ptr::null_mut(),
         }
@@ -1672,7 +1684,7 @@ pub unsafe extern "C" fn ratify_policy_verdict_verify(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrEncoding,
             };
-            let verdict: PolicyVerdict = match serde_json::from_str(&s) {
+            let verdict: PolicyVerdict = match crate::wire_from_str(&s) {
                 Ok(v) => v,
                 Err(e) => return json_err(err_out, "verdict_json", e),
             };
@@ -1716,7 +1728,7 @@ pub unsafe extern "C" fn ratify_policy_verdict_to_json(
             set_err(err_out, "handle is null");
             return std::ptr::null_mut();
         }
-        match serde_json::to_string(&(*handle).0) {
+        match crate::wire_to_string(&(*handle).0) {
             Ok(s) => new_cstring(&s),
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -1747,7 +1759,7 @@ pub unsafe extern "C" fn ratify_policy_verdict_from_json(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            match serde_json::from_str::<PolicyVerdict>(&s) {
+            match crate::wire_from_str::<PolicyVerdict>(&s) {
                 Ok(v) => {
                     *out = Box::into_raw(Box::new(RatifyPolicyVerdict(v)));
                     RatifyStatus::RatifyOk
@@ -1800,7 +1812,7 @@ pub unsafe extern "C" fn ratify_transaction_receipt_verify(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            let receipt: TransactionReceipt = match serde_json::from_str(&s) {
+            let receipt: TransactionReceipt = match crate::wire_from_str(&s) {
                 Ok(r) => r,
                 Err(e) => return json_err(err_out, "receipt_json", e),
             };
@@ -1854,7 +1866,7 @@ pub unsafe extern "C" fn ratify_transaction_receipt_sign_party(
             Some(s) => s,
             None => return std::ptr::null_mut(),
         };
-        let receipt: TransactionReceipt = match serde_json::from_str(&receipt_str) {
+        let receipt: TransactionReceipt = match crate::wire_from_str(&receipt_str) {
             Ok(r) => r,
             Err(e) => {
                 set_err(err_out, &format!("receipt_json: {e}"));
@@ -1862,9 +1874,14 @@ pub unsafe extern "C" fn ratify_transaction_receipt_sign_party(
             }
         };
         let agent_ref = &*agent;
-        // sign_transaction_receipt_party is infallible in the Rust SDK
-        let sig = sign_transaction_receipt_party(&receipt, &pid_str, &agent_ref.1);
-        match serde_json::to_string(&sig) {
+        let sig = match sign_transaction_receipt_party(&receipt, &pid_str, &agent_ref.1) {
+            Ok(sig) => sig,
+            Err(e) => {
+                set_err(err_out, &e);
+                return std::ptr::null_mut();
+            }
+        };
+        match crate::wire_to_string(&sig) {
             Ok(s) => new_cstring(&s),
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -1895,7 +1912,7 @@ pub unsafe extern "C" fn ratify_transaction_receipt_from_json(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            match serde_json::from_str::<TransactionReceipt>(&s) {
+            match crate::wire_from_str::<TransactionReceipt>(&s) {
                 Ok(r) => {
                     *out = Box::into_raw(Box::new(RatifyTransactionReceipt(r)));
                     RatifyStatus::RatifyOk
@@ -1917,7 +1934,7 @@ pub unsafe extern "C" fn ratify_transaction_receipt_to_json(
             set_err(err_out, "handle is null");
             return std::ptr::null_mut();
         }
-        match serde_json::to_string(&(*handle).0) {
+        match crate::wire_to_string(&(*handle).0) {
             Ok(s) => new_cstring(&s),
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -1949,6 +1966,8 @@ pub unsafe extern "C" fn ratify_transaction_receipt_free(handle: *mut RatifyTran
 /// Writes exactly 32 bytes to `out_32`. Used as `chain_hash` in SessionTokens
 /// to bind a session to a specific delegation chain — if any cert in the chain
 /// is replaced, the hash changes and the session token is invalidated.
+/// Returns `RatifyErrJson` when a cert has no canonical bytes (an integer
+/// beyond the safe-integer range, SPEC §6.2).
 #[no_mangle]
 pub unsafe extern "C" fn ratify_chain_hash(
     bundle: *const RatifyProofBundle,
@@ -1965,7 +1984,13 @@ pub unsafe extern "C" fn ratify_chain_hash(
                 set_err(err_out, "bundle and out_32 must be non-null");
                 return RatifyStatus::RatifyErrNullPointer;
             }
-            let h = sdk_chain_hash(&(*bundle).0.delegations);
+            let h = match sdk_chain_hash(&(*bundle).0.delegations) {
+                Ok(h) => h,
+                Err(e) => {
+                    set_err(err_out, &e);
+                    return RatifyStatus::RatifyErrJson;
+                }
+            };
             if h.len() != 32 {
                 set_err(err_out, "chain_hash: unexpected length");
                 return RatifyStatus::RatifyErrInternal;
@@ -2079,14 +2104,20 @@ pub unsafe extern "C" fn ratify_revocation_list_sign_bytes_hex(
             Some(s) => s,
             None => return std::ptr::null_mut(),
         };
-        let list: RevocationList = match serde_json::from_str(&s) {
+        let list: RevocationList = match crate::wire_from_str(&s) {
             Ok(v) => v,
             Err(e) => {
                 set_err(err_out, &e.to_string());
                 return std::ptr::null_mut();
             }
         };
-        new_cstring(&hex_encode(&revocation_sign_bytes(&list)))
+        match revocation_sign_bytes(&list) {
+            Ok(b) => new_cstring(&hex_encode(&b)),
+            Err(e) => {
+                set_err(err_out, &e);
+                std::ptr::null_mut()
+            }
+        }
     })
 }
 
@@ -2101,14 +2132,20 @@ pub unsafe extern "C" fn ratify_revocation_push_sign_bytes_hex(
             Some(s) => s,
             None => return std::ptr::null_mut(),
         };
-        let push: RevocationPush = match serde_json::from_str(&s) {
+        let push: RevocationPush = match crate::wire_from_str(&s) {
             Ok(v) => v,
             Err(e) => {
                 set_err(err_out, &e.to_string());
                 return std::ptr::null_mut();
             }
         };
-        new_cstring(&hex_encode(&revocation_push_sign_bytes(&push)))
+        match revocation_push_sign_bytes(&push) {
+            Ok(b) => new_cstring(&hex_encode(&b)),
+            Err(e) => {
+                set_err(err_out, &e);
+                std::ptr::null_mut()
+            }
+        }
     })
 }
 
@@ -2123,7 +2160,7 @@ pub unsafe extern "C" fn ratify_revocation_push_sig_ed25519_hex(
             Some(s) => s,
             None => return std::ptr::null_mut(),
         };
-        let push: RevocationPush = match serde_json::from_str(&s) {
+        let push: RevocationPush = match crate::wire_from_str(&s) {
             Ok(v) => v,
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -2145,7 +2182,7 @@ pub unsafe extern "C" fn ratify_revocation_push_sig_ml_dsa_65_hex(
             Some(s) => s,
             None => return std::ptr::null_mut(),
         };
-        let push: RevocationPush = match serde_json::from_str(&s) {
+        let push: RevocationPush = match crate::wire_from_str(&s) {
             Ok(v) => v,
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -2167,14 +2204,20 @@ pub unsafe extern "C" fn ratify_key_rotation_sign_bytes_hex(
             Some(s) => s,
             None => return std::ptr::null_mut(),
         };
-        let stmt: KeyRotationStatement = match serde_json::from_str(&s) {
+        let stmt: KeyRotationStatement = match crate::wire_from_str(&s) {
             Ok(v) => v,
             Err(e) => {
                 set_err(err_out, &e.to_string());
                 return std::ptr::null_mut();
             }
         };
-        new_cstring(&hex_encode(&key_rotation_sign_bytes(&stmt)))
+        match key_rotation_sign_bytes(&stmt) {
+            Ok(b) => new_cstring(&hex_encode(&b)),
+            Err(e) => {
+                set_err(err_out, &e);
+                std::ptr::null_mut()
+            }
+        }
     })
 }
 
@@ -2189,14 +2232,20 @@ pub unsafe extern "C" fn ratify_session_token_sign_bytes_hex(
             Some(s) => s,
             None => return std::ptr::null_mut(),
         };
-        let token: SessionToken = match serde_json::from_str(&s) {
+        let token: SessionToken = match crate::wire_from_str(&s) {
             Ok(v) => v,
             Err(e) => {
                 set_err(err_out, &e.to_string());
                 return std::ptr::null_mut();
             }
         };
-        new_cstring(&hex_encode(&session_token_sign_bytes(&token)))
+        match session_token_sign_bytes(&token) {
+            Ok(b) => new_cstring(&hex_encode(&b)),
+            Err(e) => {
+                set_err(err_out, &e);
+                std::ptr::null_mut()
+            }
+        }
     })
 }
 
@@ -2211,7 +2260,7 @@ pub unsafe extern "C" fn ratify_session_token_mac_hex(
             Some(s) => s,
             None => return std::ptr::null_mut(),
         };
-        let token: SessionToken = match serde_json::from_str(&s) {
+        let token: SessionToken = match crate::wire_from_str(&s) {
             Ok(v) => v,
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -2233,14 +2282,20 @@ pub unsafe extern "C" fn ratify_transaction_receipt_sign_bytes_hex(
             Some(s) => s,
             None => return std::ptr::null_mut(),
         };
-        let receipt: TransactionReceipt = match serde_json::from_str(&s) {
+        let receipt: TransactionReceipt = match crate::wire_from_str(&s) {
             Ok(v) => v,
             Err(e) => {
                 set_err(err_out, &e.to_string());
                 return std::ptr::null_mut();
             }
         };
-        new_cstring(&hex_encode(&transaction_receipt_sign_bytes(&receipt)))
+        match transaction_receipt_sign_bytes(&receipt) {
+            Ok(b) => new_cstring(&hex_encode(&b)),
+            Err(e) => {
+                set_err(err_out, &e);
+                std::ptr::null_mut()
+            }
+        }
     })
 }
 
@@ -2255,14 +2310,20 @@ pub unsafe extern "C" fn ratify_witness_entry_sign_bytes_hex(
             Some(s) => s,
             None => return std::ptr::null_mut(),
         };
-        let entry: WitnessEntry = match serde_json::from_str(&s) {
+        let entry: WitnessEntry = match crate::wire_from_str(&s) {
             Ok(v) => v,
             Err(e) => {
                 set_err(err_out, &e.to_string());
                 return std::ptr::null_mut();
             }
         };
-        new_cstring(&hex_encode(&witness_entry_sign_bytes(&entry)))
+        match witness_entry_sign_bytes(&entry) {
+            Ok(b) => new_cstring(&hex_encode(&b)),
+            Err(e) => {
+                set_err(err_out, &e);
+                std::ptr::null_mut()
+            }
+        }
     })
 }
 
@@ -2277,7 +2338,7 @@ pub unsafe extern "C" fn ratify_witness_entry_sig_ed25519_hex(
             Some(s) => s,
             None => return std::ptr::null_mut(),
         };
-        let entry: WitnessEntry = match serde_json::from_str(&s) {
+        let entry: WitnessEntry = match crate::wire_from_str(&s) {
             Ok(v) => v,
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -2299,7 +2360,7 @@ pub unsafe extern "C" fn ratify_witness_entry_sig_ml_dsa_65_hex(
             Some(s) => s,
             None => return std::ptr::null_mut(),
         };
-        let entry: WitnessEntry = match serde_json::from_str(&s) {
+        let entry: WitnessEntry = match crate::wire_from_str(&s) {
             Ok(v) => v,
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -2361,7 +2422,7 @@ pub unsafe extern "C" fn ratify_verify_streamed_turn(
             Some(s) => s,
             None => return std::ptr::null_mut(),
         };
-        let token: SessionToken = match serde_json::from_str(&token_str) {
+        let token: SessionToken = match crate::wire_from_str(&token_str) {
             Ok(t) => t,
             Err(e) => {
                 set_err(err_out, &format!("token_json: {e}"));
@@ -2392,7 +2453,7 @@ pub unsafe extern "C" fn ratify_verify_streamed_turn(
             Some(s) => s,
             None => return std::ptr::null_mut(),
         };
-        let sig: HybridSignature = match serde_json::from_str(&sig_str) {
+        let sig: HybridSignature = match crate::wire_from_str(&sig_str) {
             Ok(s) => s,
             Err(e) => {
                 set_err(err_out, &format!("challenge_sig_json: {e}"));
@@ -2603,7 +2664,7 @@ pub unsafe extern "C" fn ratify_verify_streamed_turn_opts(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            let token: SessionToken = match serde_json::from_str(&token_str) {
+            let token: SessionToken = match crate::wire_from_str(&token_str) {
                 Ok(t) => t,
                 Err(e) => {
                     set_err(err_out, &format!("token_json: {e}"));
@@ -2628,7 +2689,7 @@ pub unsafe extern "C" fn ratify_verify_streamed_turn_opts(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            let sig: HybridSignature = match serde_json::from_str(&sig_str) {
+            let sig: HybridSignature = match crate::wire_from_str(&sig_str) {
                 Ok(s) => s,
                 Err(e) => {
                     set_err(err_out, &format!("challenge_sig_json: {e}"));
@@ -2693,7 +2754,7 @@ pub unsafe extern "C" fn ratify_transaction_receipt_verify_full(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            let receipt: TransactionReceipt = match serde_json::from_str(&s) {
+            let receipt: TransactionReceipt = match crate::wire_from_str(&s) {
                 Ok(v) => v,
                 Err(e) => return json_err(err_out, "receipt_json", e),
             };
@@ -3261,7 +3322,7 @@ pub unsafe extern "C" fn ratify_verify_bundle_opts_with_challenge_store(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            let bundle: ProofBundle = match serde_json::from_str(&bundle_str) {
+            let bundle: ProofBundle = match crate::wire_from_str(&bundle_str) {
                 Ok(b) => b,
                 Err(e) => {
                     set_err(err_out, &format!("bundle_json: {e}"));
@@ -3332,7 +3393,7 @@ pub unsafe extern "C" fn ratify_derive_id(
             Some(s) => s,
             None => return std::ptr::null_mut(),
         };
-        let pk: HybridPublicKey = match serde_json::from_str(&s) {
+        let pk: HybridPublicKey = match crate::wire_from_str(&s) {
             Ok(v) => v,
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -3357,7 +3418,7 @@ pub unsafe extern "C" fn ratify_derive_key_id_v2(
             Some(s) => s,
             None => return std::ptr::null_mut(),
         };
-        let pk: HybridPublicKey = match serde_json::from_str(&s) {
+        let pk: HybridPublicKey = match crate::wire_from_str(&s) {
             Ok(v) => v,
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -3600,14 +3661,14 @@ pub unsafe extern "C" fn ratify_verify_delegation_signature_v2(
                 None if public_key_json.is_null() => return RatifyStatus::RatifyErrNullPointer,
                 None => return RatifyStatus::RatifyErrEncoding,
             };
-            let signature: HybridSignature = match serde_json::from_str(&signature) {
+            let signature: HybridSignature = match crate::wire_from_str(&signature) {
                 Ok(value) => value,
                 Err(error) => {
                     set_err(err_out, &error.to_string());
                     return RatifyStatus::RatifyErrJson;
                 }
             };
-            let public_key: HybridPublicKey = match serde_json::from_str(&public_key) {
+            let public_key: HybridPublicKey = match crate::wire_from_str(&public_key) {
                 Ok(value) => value,
                 Err(error) => {
                     set_err(err_out, &error.to_string());
@@ -3632,14 +3693,20 @@ pub unsafe extern "C" fn ratify_delegation_sign_bytes_hex(
             Some(s) => s,
             None => return std::ptr::null_mut(),
         };
-        let cert: DelegationCert = match serde_json::from_str(&s) {
+        let cert: DelegationCert = match crate::wire_from_str(&s) {
             Ok(v) => v,
             Err(e) => {
                 set_err(err_out, &e.to_string());
                 return std::ptr::null_mut();
             }
         };
-        new_cstring(&hex_encode(&delegation_sign_bytes(&cert)))
+        match delegation_sign_bytes(&cert) {
+            Ok(b) => new_cstring(&hex_encode(&b)),
+            Err(e) => {
+                set_err(err_out, &e);
+                std::ptr::null_mut()
+            }
+        }
     })
 }
 
@@ -3731,6 +3798,12 @@ pub unsafe extern "C" fn ratify_canonical_json(
             Some(s) => s,
             None => return std::ptr::null_mut(),
         };
+        // Go judges the integer tokens as written; serde would turn
+        // 1000000000000000000000 into 1e+21 before canonical_json sees it.
+        if let Err(e) = ratify_protocol::canonical::check_integer_domain(&s) {
+            set_err(err_out, &e);
+            return std::ptr::null_mut();
+        }
         let value: serde_json::Value = match serde_json::from_str(&s) {
             Ok(v) => v,
             Err(e) => {
@@ -3738,7 +3811,14 @@ pub unsafe extern "C" fn ratify_canonical_json(
                 return std::ptr::null_mut();
             }
         };
-        match String::from_utf8(canonical_json(&value)) {
+        let bytes = match canonical_json(&value) {
+            Ok(b) => b,
+            Err(e) => {
+                set_err(err_out, &e);
+                return std::ptr::null_mut();
+            }
+        };
+        match String::from_utf8(bytes) {
             Ok(text) => new_cstring(&text),
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -3901,7 +3981,7 @@ pub unsafe extern "C" fn ratify_verify_delegation_signature(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrNullPointer,
             };
-            let cert: DelegationCert = match serde_json::from_str(&s) {
+            let cert: DelegationCert = match crate::wire_from_str(&s) {
                 Ok(v) => v,
                 Err(e) => {
                     set_err(err_out, &e.to_string());
@@ -3971,7 +4051,7 @@ pub unsafe extern "C" fn ratify_agent_sign_challenge(
         } else {
             sign_challenge(ch, challenge_at_unix, &(*agent).1)
         };
-        match serde_json::to_string(&sig) {
+        match crate::wire_to_string(&sig) {
             Ok(j) => new_cstring(&j),
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -4017,14 +4097,14 @@ pub unsafe extern "C" fn ratify_verify_challenge_signature(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrNullPointer,
             };
-            let sig: HybridSignature = match serde_json::from_str(&sig_s) {
+            let sig: HybridSignature = match crate::wire_from_str(&sig_s) {
                 Ok(v) => v,
                 Err(e) => {
                     set_err(err_out, &e.to_string());
                     return RatifyStatus::RatifyErrJson;
                 }
             };
-            let pk: HybridPublicKey = match serde_json::from_str(&pub_s) {
+            let pk: HybridPublicKey = match crate::wire_from_str(&pub_s) {
                 Ok(v) => v,
                 Err(e) => {
                     set_err(err_out, &e.to_string());
@@ -4121,7 +4201,7 @@ pub unsafe extern "C" fn ratify_generate_hybrid_keypair(
             ed.copy_from_slice(&a);
             ml.copy_from_slice(&b);
             let (pk, _priv) = ratify_protocol::hybrid_keypair_from_seeds(&ed, &ml);
-            let json = match serde_json::to_string(&pk) {
+            let json = match crate::wire_to_string(&pk) {
                 Ok(j) => j,
                 Err(e) => {
                     set_err(err_out, &e.to_string());
@@ -4250,7 +4330,7 @@ pub unsafe extern "C" fn ratify_agent_pub_key_json(
             set_err(err_out, "agent is null");
             return std::ptr::null_mut();
         }
-        match serde_json::to_string(&(*agent).0.public_key) {
+        match crate::wire_to_string(&(*agent).0.public_key) {
             Ok(j) => new_cstring(&j),
             Err(e) => {
                 set_err(err_out, &e.to_string());

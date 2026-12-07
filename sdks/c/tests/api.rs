@@ -1373,7 +1373,9 @@ fn delegation_cert_to_json_bounds_integer_fields() {
         ratify_string_free(json);
         ratify_delegation_cert_free(cert);
 
-        // One above the bound: serialization refuses to emit the document.
+        // One above the bound: the signed bytes would carry an integer
+        // beyond the safe-integer range (SPEC §6.2), so issuance refuses, as
+        // Go does, and no cert is produced.
         let mut cert2 = std::ptr::null_mut();
         let s2 = ratify_delegation_issue(
             root,
@@ -1384,16 +1386,12 @@ fn delegation_cert_to_json_bounds_integer_fields() {
             &mut cert2,
             &mut err,
         );
-        assert_eq!(s2, RatifyStatus::RatifyOk, "issue itself only signs");
-        let mut err2 = std::ptr::null_mut();
-        let json2 = ratify_delegation_cert_to_json(cert2, &mut err2);
-        assert!(
-            json2.is_null(),
-            "out-of-domain expires_at must not serialize"
-        );
-        assert!(!err2.is_null(), "serialization failure must set err_out");
-        ratify_error_free(err2);
-        ratify_delegation_cert_free(cert2);
+        assert_eq!(s2, RatifyStatus::RatifyErrBadArgument, "out-of-domain expires_at must not be signed");
+        assert!(cert2.is_null(), "no cert on failure");
+        assert!(!err.is_null(), "issuance failure must set err_out");
+        let msg = CStr::from_ptr(err).to_string_lossy().into_owned();
+        assert!(msg.contains("outside the safe-integer range"), "{msg}");
+        ratify_error_free(err);
 
         ratify_agent_free(agent);
         ratify_human_root_free(root);
@@ -1930,5 +1928,73 @@ fn generate_hybrid_keypair_returns_seeds_that_reproduce_it() {
         ratify_string_free(want_id);
         ratify_string_free(pub_json);
         ratify_human_root_free(root);
+    }
+}
+
+/// A whole number of 2^53 or more has no canonical JSON form (SPEC §6.2).
+/// The C entry points that build canonical bytes report Go's message and
+/// return NULL instead of emitting the integer token.
+#[test]
+fn canonical_entry_points_refuse_integers_beyond_safe_range() {
+    use ratify_c::{ratify_canonical_json, ratify_delegation_sign_bytes_hex};
+    let fixture: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../testvectors/v1/constraint_max_amount_beyond_safe_integer_rejected.json"
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let cert = CString::new(serde_json::to_string(&fixture["cert_chain"][0]).unwrap()).unwrap();
+    unsafe {
+        let mut err = std::ptr::null_mut();
+        assert!(ratify_delegation_sign_bytes_hex(cert.as_ptr(), &mut err).is_null());
+        let msg = CStr::from_ptr(err).to_string_lossy().into_owned();
+        ratify_error_free(err);
+        assert_eq!(
+            msg,
+            "canonical JSON: integer 10000000000000000 outside the safe-integer range [-(2^53-1), 2^53-1]"
+        );
+
+        let mut err = std::ptr::null_mut();
+        assert!(ratify_canonical_json(cstr!("{\"n\":1e16}"), &mut err).is_null());
+        assert!(!err.is_null());
+        ratify_error_free(err);
+
+        // The same bound spelled as an integer token is refused on the wire,
+        // as Go's wire check does, before any signing bytes are built.
+        let spelled = CString::new(
+            serde_json::to_string(&fixture["cert_chain"][0]).unwrap().replace("1e+16", "10000000000000000"),
+        )
+        .unwrap();
+        let mut err = std::ptr::null_mut();
+        assert!(ratify_delegation_sign_bytes_hex(spelled.as_ptr(), &mut err).is_null());
+        let msg = CStr::from_ptr(err).to_string_lossy().into_owned();
+        ratify_error_free(err);
+        assert!(
+            msg.contains("wire: integer 10000000000000000 outside the safe-integer range"),
+            "{msg}"
+        );
+
+        // Integer tokens are judged as written, with Go's canonical message.
+        for (input, token) in [
+            ("{\"n\":1000000000000000000000}", "1000000000000000000000"),
+            ("{\"n\":18446744073709551617}", "18446744073709551617"),
+        ] {
+            let mut err = std::ptr::null_mut();
+            assert!(ratify_canonical_json(cstr!(input), &mut err).is_null());
+            let msg = CStr::from_ptr(err).to_string_lossy().into_owned();
+            ratify_error_free(err);
+            assert_eq!(
+                msg,
+                format!("canonical JSON: integer {token} outside the safe-integer range [-(2^53-1), 2^53-1]")
+            );
+        }
+
+        let mut err = std::ptr::null_mut();
+        let ok = ratify_canonical_json(cstr!("{\"n\":9007199254740991,\"m\":1e21}"), &mut err);
+        assert!(!ok.is_null());
+        assert_eq!(CStr::from_ptr(ok).to_str().unwrap(), r#"{"m":1e+21,"n":9007199254740991}"#);
+        ratify_string_free(ok);
     }
 }

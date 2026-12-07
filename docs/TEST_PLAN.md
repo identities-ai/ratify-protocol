@@ -134,7 +134,7 @@ Every output of `ExpandScopes` must satisfy `ValidateScopes` without error.
 
 This is the single highest-leverage test artifact for the open-source launch. Without cross-language test vectors, no JS or Python implementation can be verified correct.
 
-**Status:** ✅ Implemented on `main`. **119 fixtures** generated and committed at `testvectors/v1/*.json`. Generator: `cmd/ratify-testvectors/main.go`. Conformance test: `TestConformanceVectors` in `tests/ratify_test.go` loads every fixture and validates `Verify()` output; mirrored in each SDK's conformance harness (TS / Python / Rust / C). The v1.1 fixtures are not part of a public protocol tag until the next release.
+**Status:** ✅ Implemented on `main`. **150 fixtures** generated and committed at `testvectors/v1/*.json`. Generator: `cmd/ratify-testvectors/main.go`. Conformance test: `TestConformanceVectors` in `tests/ratify_test.go` loads every fixture and validates `Verify()` output; mirrored in each SDK's conformance harness (TS / Python / Rust / C). The v1.1 fixtures are not part of a public protocol tag until the next release.
 
 ### 3.1 Location
 
@@ -168,7 +168,7 @@ This is the single highest-leverage test artifact for the open-source launch. Wi
 
 ### 3.3 Current vectors
 
-All **119 fixtures** present, generated deterministically, and passing conformance across Go / TypeScript / Python / Rust / C:
+All **150 fixtures** present, generated deterministically, and passing conformance across Go / TypeScript / Python / Rust / C:
 
 **Core v1: 20 fixtures**
 
@@ -349,13 +349,13 @@ Byte-level cross-language equivalence is proven separately by the hub-and-spoke 
 
 ## Layer 4: Cross-language interop
 
-**Status:** All five SDKs (Go, TypeScript, Python, Rust, C) pass the 119 canonical fixtures. Byte-level equivalence is proven for Go, TypeScript, Python, and Rust through the hub-and-spoke corpus (§4.1).
+**Status:** All five SDKs (Go, TypeScript, Python, Rust, C) pass the 150 canonical fixtures. Byte-level equivalence is proven for Go, TypeScript, Python, and Rust through the hub-and-spoke corpus (§4.1).
 
 ### 4.1 Cross-language conformance (hub-and-spoke)
 
 Two mechanisms together give cross-language assurance:
 
-1. **Shared fixtures (all five SDKs).** Go, TypeScript, Python, Rust, and C each load the **119 canonical fixtures** at `testvectors/v1/` and assert that, for every one of the 119 fixtures, executing it through the API appropriate to its kind yields the expected result (101 of the 119 exercise bundle verification; the rest exercise the scope, session-token, transaction-receipt, key-rotation, revocation, witness, and challenge-signature APIs). The fixture count of 119 breaks down by kind as: 101 verify + 2 scope + 5 session-token + 5 transaction-receipt + 2 key-rotation + 1 revocation-list + 1 revocation-push + 1 witness-entry + 1 ed25519-acceptance. Alpha.16 added 16 verify-kind fixtures (14 resource_path, 1 extension-params, 1 depth-8). The Ed25519 acceptance algorithm (SPEC.md §8.2.1) added 2 verify-kind fixtures and the `ed25519_acceptance` fixture. The shared `time_window` cases added 37 verify-kind fixtures.
+1. **Shared fixtures (all five SDKs).** Go, TypeScript, Python, Rust, and C each load the **150 canonical fixtures** at `testvectors/v1/` and assert that, for every one of the 150 fixtures, executing it through the API appropriate to its kind yields the expected result (132 of the 150 exercise bundle verification; the rest exercise the scope, session-token, transaction-receipt, key-rotation, revocation, witness, and challenge-signature APIs). The fixture count of 150 breaks down by kind as: 132 verify + 2 scope + 5 session-token + 5 transaction-receipt + 2 key-rotation + 1 revocation-list + 1 revocation-push + 1 witness-entry + 1 ed25519-acceptance. Alpha.16 added 16 verify-kind fixtures (14 resource_path, 1 extension-params, 1 depth-8). The Ed25519 acceptance algorithm (SPEC.md §8.2.1) added 2 verify-kind fixtures and the `ed25519_acceptance` fixture. The shared `time_window` cases added 46 verify-kind fixtures. The numeric cases (number formatting plus unusable or edge-case amount, speed and location context) added 22 verify-kind fixtures.
 2. **Byte-equivalence corpus (hub-and-spoke, four SDKs).** The Go reference generates `testvectors/v1/cross_sdk_vectors.json` (canonical hashing and signable-bytes constructions). TypeScript, Python, and Rust each assert byte-identical output against the Go reference. Matching a single reference transitively proves the four are pairwise byte-identical without an N×N grid of assertions. C validates through the shared fixtures only; it does not consume this corpus.
 
 Any divergence from the Go reference bytes is canonical-serialization drift: a bug in the diverging implementation, and the fix is always to make it produce identical signable bytes.
@@ -388,9 +388,9 @@ The `.github/workflows/ci.yml` in this repo runs the following on every push and
 - Test-vector determinism (generator rerun + `diff` against committed fixtures).
 - Release-metadata sync check.
 - TypeScript: typecheck + full suite (conformance + cross-SDK corpus + levers + providers).
-- Python: clean-venv install + `pqcrypto` import check + pytest (119 fixtures + cross-SDK corpus + levers).
+- Python: clean-venv install + `pqcrypto` import check + pytest (150 fixtures + cross-SDK corpus + levers).
 - Rust: build + `clippy -D warnings` + `cargo test` (conformance + providers + levers + cross-SDK corpus).
-- C: build + `clippy -D warnings` + conformance (119) + api (44) + advanced (33) + bounds (7).
+- C: build + `clippy -D warnings` + conformance (150) + api (44) + advanced (33) + bounds (7).
 - DCO sign-off enforcement on all non-merge commits (pull requests).
 
 New SDK jobs append to the same workflow and adopt the same two-mechanism check: the shared fixtures for every SDK, plus the hub-and-spoke byte-equivalence corpus where the SDK consumes it.

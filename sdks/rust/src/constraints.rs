@@ -44,6 +44,9 @@ pub fn evaluate_constraints<'a>(
     Ok(())
 }
 
+// Bound checks are written as "must be inside" (`!(x <= max)`) so a NaN
+// fails the check instead of slipping past it.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
 pub(crate) fn evaluate_constraint(
     c: &Constraint,
     cert_id: &str,

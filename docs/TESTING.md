@@ -15,7 +15,7 @@ Four testing levels, from fastest to most realistic:
 
 ## Level 1: Conformance suites
 
-Exercises the protocol primitives in each SDK against the 119 canonical test vectors.
+Exercises the protocol primitives in each SDK against the 150 canonical test vectors.
 
 ```bash
 cd ratify-protocol
@@ -37,7 +37,7 @@ cd sdks/rust && cargo test --quiet && cd ../..
 cd sdks/c && cargo test --test conformance -- --nocapture && cargo test --test api && cargo test --test advanced && cargo test --test bounds && cd ../..
 ```
 
-**Pass criterion:** all five print green, all 119 fixtures pass in every language.
+**Pass criterion:** all five print green, all 150 fixtures pass in every language.
 
 ---
 

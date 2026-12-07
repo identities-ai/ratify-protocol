@@ -519,6 +519,8 @@ mod es_number_tests {
     // and what Go and TypeScript sign. Any other string breaks signatures
     // across SDKs.
     #[test]
+    // 1608882928643910.25 is exactly representable (spacing 0.25 at this size).
+    #[allow(clippy::excessive_precision)]
     fn matches_ecmascript_number_to_string() {
         let cases: &[(f64, &str)] = &[
             (1e-5, "0.00001"),

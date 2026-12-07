@@ -130,12 +130,24 @@ interface FixtureSessionToken {
   verify_now: number;
 }
 
+// JSON has no NaN or infinity; the generator writes non-finite context
+// numbers as the strings "NaN", "Infinity" and "-Infinity".
+type FixtureNumber = number | "NaN" | "Infinity" | "-Infinity";
+
+function fixtureNumber(v: FixtureNumber | undefined): number | undefined {
+  if (v === undefined || typeof v === "number") return v;
+  if (v === "NaN") return Number.NaN;
+  if (v === "Infinity") return Number.POSITIVE_INFINITY;
+  if (v === "-Infinity") return Number.NEGATIVE_INFINITY;
+  throw new Error(`bad fixture number ${JSON.stringify(v)}`);
+}
+
 interface FixtureVerifierContext {
-  current_lat?: number;
-  current_lon?: number;
-  current_alt_m?: number;
-  current_speed_mps?: number;
-  requested_amount?: number;
+  current_lat?: FixtureNumber;
+  current_lon?: FixtureNumber;
+  current_alt_m?: FixtureNumber;
+  current_speed_mps?: FixtureNumber;
+  requested_amount?: FixtureNumber;
   requested_currency?: string;
   invocations_in_window_count?: number;
   requested_resource_id?: string;
@@ -384,11 +396,11 @@ async function runVerifyFixture(fx: FixtureFile): Promise<void> {
   const vc = fx.verifier_context;
   const context = vc
     ? {
-        current_lat: vc.current_lat,
-        current_lon: vc.current_lon,
-        current_alt_m: vc.current_alt_m,
-        current_speed_mps: vc.current_speed_mps,
-        requested_amount: vc.requested_amount,
+        current_lat: fixtureNumber(vc.current_lat),
+        current_lon: fixtureNumber(vc.current_lon),
+        current_alt_m: fixtureNumber(vc.current_alt_m),
+        current_speed_mps: fixtureNumber(vc.current_speed_mps),
+        requested_amount: fixtureNumber(vc.requested_amount),
         requested_currency: vc.requested_currency,
         invocations_in_window:
           typeof vc.invocations_in_window_count === "number"

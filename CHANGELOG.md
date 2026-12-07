@@ -8,6 +8,22 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
 
 ## Unreleased
 
+### Security
+
+- **Security (v1 verifier, all SDKs):** constraint evaluation now refuses
+  unusable numeric context. Before this fix, a `max_amount`, `max_speed_mps`,
+  `geo_bbox`, `geo_circle` or `geo_polygon` constraint passed when the
+  caller-supplied value was NaN, because NaN compares false against every
+  bound; `-Infinity` and negative amounts and speeds also passed, and an
+  out-of-range latitude could fall inside a `geo_circle`. A NaN, infinite,
+  out-of-range or negative context value now fails `constraint_denied`, as
+  does a constraint with non-finite parameters, and every bound check is
+  written so that a NaN is denied. Go, TypeScript, Python and Rust (and
+  Swift, Kotlin and C through Rust) return byte-identical results, pinned by
+  twelve new shared vectors. SPEC §5.16 states the rule. Integrations that
+  pass a negative amount (for example a refund) to `max_amount` now get
+  `constraint_denied`.
+
 ### Changed
 
 - `time_window` now accepts only exact IANA zone names in every SDK, as

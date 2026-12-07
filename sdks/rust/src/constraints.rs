@@ -106,8 +106,14 @@ fn evaluate_constraint(
                 (Some(a), Some(b)) => (a, b),
                 _ => return Err("constraint_unverifiable: no current location in context".into()),
             };
+            if !all_finite(&[c.lat, c.lon, c.radius_m]) {
+                return Err(non_finite_params(&c.kind));
+            }
+            if !valid_location(lat, lon) {
+                return Err(INVALID_LOCATION.into());
+            }
             let d = haversine_meters(lat, lon, c.lat, c.lon);
-            if d > c.radius_m {
+            if !(d <= c.radius_m) {
                 return Err(format!(
                     "outside allowed radius: {:.1}m > {:.1}m",
                     d, c.radius_m
@@ -122,6 +128,12 @@ fn evaluate_constraint(
             };
             if c.points.len() < 3 {
                 return Err("polygon has fewer than 3 points".into());
+            }
+            if !c.points.iter().all(|p| all_finite(&[p[0], p[1]])) {
+                return Err(non_finite_params(&c.kind));
+            }
+            if !valid_location(lat, lon) {
+                return Err(INVALID_LOCATION.into());
             }
             // v1 polygon is defined over equirectangular projection — correct
             // for small regions, incorrect for anti-meridian-crossing shapes.
@@ -140,7 +152,16 @@ fn evaluate_constraint(
                 (Some(a), Some(b)) => (a, b),
                 _ => return Err("constraint_unverifiable: no current location in context".into()),
             };
-            if lat < c.min_lat || lat > c.max_lat {
+            let bounds = [c.min_lat, c.max_lat, c.min_lon, c.max_lon, c.min_alt_m, c.max_alt_m];
+            if !all_finite(&bounds) {
+                return Err(non_finite_params(&c.kind));
+            }
+            if !valid_location(lat, lon) {
+                return Err(INVALID_LOCATION.into());
+            }
+            // Comparisons are written as "must be inside" so that any value
+            // that slipped past validation (NaN compares false) is denied.
+            if !(lat >= c.min_lat && lat <= c.max_lat) {
                 // Format must match Go's %.6f (fixed 6 decimals) so cross-SDK
                 // error_reason strings are byte-identical. Don't change.
                 return Err(format!(
@@ -154,13 +175,13 @@ fn evaluate_constraint(
             //     min_lon=170, max_lon=-170 = "from 170°E through 180 to -170°W")
             //     — inside iff lon >= min_lon OR lon <= max_lon.
             if c.min_lon <= c.max_lon {
-                if lon < c.min_lon || lon > c.max_lon {
+                if !(lon >= c.min_lon && lon <= c.max_lon) {
                     return Err(format!(
                         "longitude {:.6} outside [{:.6}, {:.6}]",
                         lon, c.min_lon, c.max_lon
                     ));
                 }
-            } else if lon < c.min_lon && lon > c.max_lon {
+            } else if !(lon >= c.min_lon || lon <= c.max_lon) {
                 return Err(format!(
                     "longitude {:.6} outside wrapped [{:.6}, {:.6}]",
                     lon, c.min_lon, c.max_lon
@@ -172,7 +193,10 @@ fn evaluate_constraint(
                     "constraint_unverifiable: no altitude in context but bbox has altitude bounds"
                         .to_string()
                 })?;
-                if alt < c.min_alt_m || alt > c.max_alt_m {
+                if !alt.is_finite() {
+                    return Err(INVALID_ALTITUDE.into());
+                }
+                if !(alt >= c.min_alt_m && alt <= c.max_alt_m) {
                     return Err(format!(
                         "altitude {:.1}m outside [{:.1}m, {:.1}m]",
                         alt, c.min_alt_m, c.max_alt_m
@@ -224,7 +248,13 @@ fn evaluate_constraint(
             let speed = ctx.current_speed_mps.ok_or_else(|| {
                 "constraint_unverifiable: no current speed in context".to_string()
             })?;
-            if speed > c.max_mps {
+            if !c.max_mps.is_finite() {
+                return Err(non_finite_params(&c.kind));
+            }
+            if !(speed.is_finite() && speed >= 0.0) {
+                return Err(INVALID_SPEED.into());
+            }
+            if !(speed <= c.max_mps) {
                 return Err(format!(
                     "speed {:.2}mps exceeds max {:.2}mps",
                     speed, c.max_mps
@@ -239,13 +269,19 @@ fn evaluate_constraint(
             let req_ccy = ctx.requested_currency.as_deref().ok_or_else(|| {
                 "constraint_unverifiable: no requested currency in context".to_string()
             })?;
+            if !c.max_amount.is_finite() {
+                return Err(non_finite_params(&c.kind));
+            }
+            if !(amount.is_finite() && amount >= 0.0) {
+                return Err(INVALID_AMOUNT.into());
+            }
             if req_ccy != c.currency {
                 return Err(format!(
                     "currency mismatch: requested \"{}\", constraint \"{}\"",
                     req_ccy, c.currency
                 ));
             }
-            if amount > c.max_amount {
+            if !(amount <= c.max_amount) {
                 return Err(format!(
                     "amount {:.2} {} exceeds max {:.2} {}",
                     amount, req_ccy, c.max_amount, c.currency
@@ -286,6 +322,32 @@ fn evaluate_constraint(
 }
 
 // ---- helpers ----
+
+// Supplied context that is not a usable number is unacceptable, not absent:
+// it fails constraint_denied, exactly like an invalid requested_path (SPEC
+// §5.16). NaN compares false against every bound, so without these checks a
+// NaN position, speed or amount would pass. The messages are part of the
+// cross-SDK error_reason contract; keep them byte-identical in every SDK.
+const INVALID_LOCATION: &str =
+    "invalid current location: latitude must be within [-90, 90] and longitude within [-180, 180]";
+const INVALID_ALTITUDE: &str = "invalid current altitude: must be a finite number";
+const INVALID_SPEED: &str = "invalid current speed: must be a finite, non-negative number";
+const INVALID_AMOUNT: &str = "invalid requested amount: must be a finite, non-negative number";
+
+fn non_finite_params(kind: &str) -> String {
+    format!("malformed {}: parameters must be finite numbers", kind)
+}
+
+fn all_finite(xs: &[f64]) -> bool {
+    xs.iter().all(|x| x.is_finite())
+}
+
+/// False for NaN, infinities and out-of-range coordinates. Out-of-range
+/// values matter too: the haversine formula is periodic, so a latitude of
+/// 366.25 would otherwise be treated as 6.25.
+fn valid_location(lat: f64, lon: f64) -> bool {
+    (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon)
+}
 
 fn haversine_meters(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
     let earth_radius_m = 6371000.0_f64;

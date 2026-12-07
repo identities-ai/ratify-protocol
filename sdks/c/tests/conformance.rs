@@ -52,10 +52,15 @@ use std::path::PathBuf;
 
 #[derive(Debug, Deserialize, Default)]
 struct FixtureVerifierContext {
+    #[serde(default, deserialize_with = "fixture_number")]
     current_lat: Option<f64>,
+    #[serde(default, deserialize_with = "fixture_number")]
     current_lon: Option<f64>,
+    #[serde(default, deserialize_with = "fixture_number")]
     current_alt_m: Option<f64>,
+    #[serde(default, deserialize_with = "fixture_number")]
     current_speed_mps: Option<f64>,
+    #[serde(default, deserialize_with = "fixture_number")]
     requested_amount: Option<f64>,
     #[serde(default)]
     requested_currency: String,
@@ -66,6 +71,27 @@ struct FixtureVerifierContext {
     requested_resource_id: String,
     #[serde(default)]
     requested_path: String,
+}
+
+/// JSON has no NaN or infinity; the generator writes non-finite context
+/// numbers as the strings "NaN", "Infinity" and "-Infinity".
+fn fixture_number<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum FixtureNumber {
+        Num(f64),
+        Str(String),
+    }
+    match Option::<FixtureNumber>::deserialize(d)? {
+        None => Ok(None),
+        Some(FixtureNumber::Num(v)) => Ok(Some(v)),
+        Some(FixtureNumber::Str(s)) => match s.as_str() {
+            "NaN" => Ok(Some(f64::NAN)),
+            "Infinity" => Ok(Some(f64::INFINITY)),
+            "-Infinity" => Ok(Some(f64::NEG_INFINITY)),
+            other => Err(serde::de::Error::custom(format!("bad fixture number {other:?}"))),
+        },
+    }
 }
 
 #[derive(Debug, Deserialize)]

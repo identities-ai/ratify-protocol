@@ -53,6 +53,17 @@ from ratify_protocol import (
 FIXTURE_DIR = Path(__file__).resolve().parents[3] / "testvectors" / "v1"
 
 
+_FIXTURE_NON_FINITE = {"NaN": float("nan"), "Infinity": float("inf"), "-Infinity": float("-inf")}
+
+
+def _fixture_number(v):
+    """JSON has no NaN or infinity; the generator writes non-finite context
+    numbers as the strings "NaN", "Infinity" and "-Infinity"."""
+    if isinstance(v, str):
+        return _FIXTURE_NON_FINITE[v]
+    return v
+
+
 def _decode_hybrid_pub(raw: dict) -> HybridPublicKey:
     return HybridPublicKey(
         ed25519=base64_standard_decode(raw["ed25519"]),
@@ -204,11 +215,11 @@ def _run_verify_fixture(fx: dict) -> None:
         # implies has_resource=True, mirroring the Go fixture harness.
         req_rid = ctx_raw.get("requested_resource_id")
         context = VerifierContext(
-            current_lat=ctx_raw.get("current_lat"),
-            current_lon=ctx_raw.get("current_lon"),
-            current_alt_m=ctx_raw.get("current_alt_m"),
-            current_speed_mps=ctx_raw.get("current_speed_mps"),
-            requested_amount=ctx_raw.get("requested_amount"),
+            current_lat=_fixture_number(ctx_raw.get("current_lat")),
+            current_lon=_fixture_number(ctx_raw.get("current_lon")),
+            current_alt_m=_fixture_number(ctx_raw.get("current_alt_m")),
+            current_speed_mps=_fixture_number(ctx_raw.get("current_speed_mps")),
+            requested_amount=_fixture_number(ctx_raw.get("requested_amount")),
             requested_currency=ctx_raw.get("requested_currency"),
             invocations_in_window=(
                 (lambda c=inv_count: (lambda _cid, _w: c))()

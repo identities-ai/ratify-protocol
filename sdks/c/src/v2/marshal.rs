@@ -411,6 +411,17 @@ pub(crate) fn context_policy(v: &Value) -> AbiResult<V2Result<V2ContextPolicy>> 
 /// "has_amount", "requested_amount_micros", "requested_currency",
 /// "extension_counts": {"<name>": <int>}, "extension_values": {"<name>": "<text>"}}`.
 pub(crate) fn constraint_context(v: &Value) -> AbiResult<ConstraintContextV2> {
+    let (c, missing_amount) = constraint_context_parts(v)?;
+    match missing_amount {
+        Some(e) => Err(e.into()),
+        None => Ok(c),
+    }
+}
+
+/// [`constraint_context`] with the missing-amount error returned beside the
+/// context instead of failing the read, so that a verification request can
+/// report it after step 1 (SPEC-v2 §6.2).
+fn constraint_context_parts(v: &Value) -> AbiResult<(ConstraintContextV2, Option<V2Error>)> {
     let o = Obj::new(
         v,
         "context",
@@ -455,14 +466,13 @@ pub(crate) fn constraint_context(v: &Value) -> AbiResult<ConstraintContextV2> {
     let has_amount = o.bool("has_amount")?;
     // SPEC-v2 §5.2: the amount and currency are supplied together. An absent
     // amount is never read as 0, which would pass a max_amount limit.
-    if has_amount && !o.has("requested_amount_micros") {
-        return Err(V2Error::new(
+    let missing_amount = (has_amount && !o.has("requested_amount_micros")).then(|| {
+        V2Error::new(
             V2ErrorClass::ConfigurationInvalid,
             "v2 request amount and currency must be supplied together with has_amount",
         )
-        .into());
-    }
-    Ok(ConstraintContextV2 {
+    });
+    let c = ConstraintContextV2 {
         has_resource: o.bool("has_resource")?,
         requested_resource_id: o.str("requested_resource_id")?,
         requested_path: o.str("requested_path")?,
@@ -471,7 +481,8 @@ pub(crate) fn constraint_context(v: &Value) -> AbiResult<ConstraintContextV2> {
         requested_currency: o.str("requested_currency")?,
         extension_counts: counts,
         extension_values: values,
-    })
+    };
+    Ok((c, missing_amount))
 }
 
 pub(crate) fn constraint_context_json(c: &ConstraintContextV2) -> Value {
@@ -513,6 +524,9 @@ pub(crate) struct ParsedVerifyRequest {
     /// The configured namespace contains U+0000, which no callback can
     /// receive (a configured bound; `verifier_namespace` keeps the value).
     pub(crate) namespace_error: Option<V2Error>,
+    /// The request context sets has_amount without an amount (the core
+    /// receives 0 in its place and must not run past step 2).
+    pub(crate) context_error: Option<V2Error>,
     /// The context policy failed construction (`context_policy` is `None`).
     pub(crate) policy_error: Option<V2Error>,
 }
@@ -520,17 +534,20 @@ pub(crate) struct ParsedVerifyRequest {
 impl ParsedVerifyRequest {
     /// The step-2 failure to report in place of
     /// `expected_challenge_unavailable` from a verification run without the
-    /// challenge record. The configured bounds precede the challenge record
-    /// in step 2, and the context policy follows it.
+    /// challenge record. The configured bounds and the request context
+    /// precede the challenge record in step 2, and the context policy
+    /// follows it.
     pub(crate) fn step2_failure(&self) -> Option<V2Error> {
-        if let Some(e) = &self.namespace_error {
+        if let Some(e) = self.namespace_error.as_ref().or(self.context_error.as_ref()) {
             return Some(e.clone());
         }
         self.policy_error.clone().filter(|_| self.req.expected.is_some())
     }
 
     pub(crate) fn has_step2_failure(&self) -> bool {
-        self.namespace_error.is_some() || self.policy_error.is_some()
+        self.namespace_error.is_some()
+            || self.context_error.is_some()
+            || self.policy_error.is_some()
     }
 }
 
@@ -556,8 +573,9 @@ pub(crate) fn verify_request(v: &Value) -> AbiResult<ParsedVerifyRequest> {
     if let Some(e) = o.object("expected_challenge") {
         req.expected = Some(expected_challenge(e)?);
     }
+    let mut context_error = None;
     if let Some(c) = o.object("context") {
-        req.context = constraint_context(c)?;
+        (req.context, context_error) = constraint_context_parts(c)?;
     }
     let mut policy_error = None;
     if let Some(p) = o.object("context_policy") {
@@ -569,6 +587,7 @@ pub(crate) fn verify_request(v: &Value) -> AbiResult<ParsedVerifyRequest> {
     Ok(ParsedVerifyRequest {
         req,
         namespace_error,
+        context_error,
         policy_error,
     })
 }

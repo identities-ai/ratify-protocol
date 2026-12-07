@@ -167,7 +167,7 @@ final class ClaimTests: XCTestCase {
             verifierId: vector.s("configured_verifier_id"), now: atTime ?? Int64(vector.int("now")),
             maxChallengeAgeSeconds: Int64(vector.int("max_challenge_age_seconds")),
             futureSkewSeconds: Int64(vector.int("future_skew_seconds")),
-            context: ConstraintContext(requestedAmountMicros: (requestContext["requested_amount_micros"] as? NSNumber)?.int64Value ?? 0,
+            context: ConstraintContext(requestedAmountMicros: (requestContext["requested_amount_micros"] as? NSNumber)?.int64Value,
                 requestedCurrency: requestContext["requested_currency"] as? String ?? "",
                 hasAmount: requestContext["has_amount"] as? Bool ?? false,
                 requestedResourceId: requestContext["requested_resource_id"] as? String ?? "",
@@ -189,6 +189,36 @@ final class ClaimTests: XCTestCase {
         XCTAssertEqual(outcome.errorClass, .claimStoreUnavailable, outcome.errorDetail ?? "")
         let calls = await store.calls
         XCTAssertEqual(calls, 1)
+    }
+
+    /// SPEC-v2 §5.2: with hasAmount, an omitted amount is configuration_invalid
+    /// as a preflight outcome after the bundle decodes, never an amount of 0
+    /// (which would pass this vector's max_amount 0 limit).
+    func testOmittedAmountIsConfigurationInvalidBeforeClaim() async throws {
+        let base = try request("amount_zero_zero")
+        func with(_ context: ConstraintContext) -> VerifyRequest {
+            VerifyRequest(bundle: base.bundle, expected: base.expected, contextPolicy: base.contextPolicy,
+                requiredScope: base.requiredScope, verifierNamespace: base.verifierNamespace,
+                replayEpoch: base.replayEpoch, verifierId: base.verifierId, now: base.now,
+                maxChallengeAgeSeconds: base.maxChallengeAgeSeconds, futureSkewSeconds: base.futureSkewSeconds,
+                context: context, tzdbVersion: base.tzdbVersion, statusKeys: base.statusKeys,
+                statusPolicy: base.statusPolicy)
+        }
+        let omitted = UnavailableClaimStore()
+        let outcome = try await Ratify.verifyProofBundle(
+            with(ConstraintContext(requestedCurrency: "USD", hasAmount: true)), claimStore: omitted)
+        XCTAssertEqual(outcome.stage, .preflight)
+        XCTAssertEqual(outcome.errorClass, .configurationInvalid, outcome.errorDetail ?? "")
+        let omittedCalls = await omitted.calls
+        XCTAssertEqual(omittedCalls, 0)
+        // An explicit zero is a real amount: preflight passes and the claim is attempted.
+        let explicit = UnavailableClaimStore()
+        let control = try await Ratify.verifyProofBundle(
+            with(ConstraintContext(requestedAmountMicros: 0, requestedCurrency: "USD", hasAmount: true)),
+            claimStore: explicit)
+        XCTAssertEqual(control.errorClass, .claimStoreUnavailable, control.errorDetail ?? "")
+        let explicitCalls = await explicit.calls
+        XCTAssertEqual(explicitCalls, 1)
     }
 
     func verifierCorpusPreflightOrdering() async throws {

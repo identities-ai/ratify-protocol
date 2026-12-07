@@ -383,7 +383,11 @@ const (
 // rejected (fail-closed, v1 semantics).
 type VerifierContext struct {
 	// CurrentLat / CurrentLon / CurrentAltM — agent's current position.
-	// Required by geo_circle, geo_polygon, geo_bbox.
+	// Required by geo_circle, geo_polygon, geo_bbox. HasLocation covers all
+	// three: setting it asserts that CurrentAltM holds the real altitude, so
+	// when a geo_bbox carries altitude bounds, an unset CurrentAltM is read
+	// as 0 m. SDKs with optional fields (TypeScript, Python, Rust) return
+	// constraint_unverifiable for a missing altitude instead (SPEC §5.16).
 	CurrentLat  float64
 	CurrentLon  float64
 	CurrentAltM float64

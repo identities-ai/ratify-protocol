@@ -1976,6 +1976,21 @@ fn canonical_entry_points_refuse_integers_beyond_safe_range() {
             "{msg}"
         );
 
+        // Integer tokens are judged as written, with Go's canonical message.
+        for (input, token) in [
+            ("{\"n\":1000000000000000000000}", "1000000000000000000000"),
+            ("{\"n\":18446744073709551617}", "18446744073709551617"),
+        ] {
+            let mut err = std::ptr::null_mut();
+            assert!(ratify_canonical_json(cstr!(input), &mut err).is_null());
+            let msg = CStr::from_ptr(err).to_string_lossy().into_owned();
+            ratify_error_free(err);
+            assert_eq!(
+                msg,
+                format!("canonical JSON: integer {token} outside the safe-integer range [-(2^53-1), 2^53-1]")
+            );
+        }
+
         let mut err = std::ptr::null_mut();
         let ok = ratify_canonical_json(cstr!("{\"n\":9007199254740991,\"m\":1e21}"), &mut err);
         assert!(!ok.is_null());

@@ -213,3 +213,13 @@ def test_polygon_points_must_be_pairs() -> None:
         c = Constraint(type="geo_polygon", points=points)
         with pytest.raises(ValueError, match="constraint points"):
             c.to_canonical_dict()
+
+
+def test_altitude_bounds_are_judged_as_their_binary64_values() -> None:
+    raw = _fixture("happy_path_depth_1.json")["cert_chain"][0]
+    cert = decode_delegation_cert(json.dumps(raw))
+    c = _bbox(Decimal("1e-1000"))
+    c.max_alt_m = 1
+    cert.constraints = [c]
+    # The signed bytes say [0, 1]; altitude 0 is inside, as Go judges it.
+    assert evaluate_constraints(cert, VerifierContext(current_lat=0.5, current_lon=0.5, current_alt_m=0.0), 0) is None

@@ -3798,6 +3798,12 @@ pub unsafe extern "C" fn ratify_canonical_json(
             Some(s) => s,
             None => return std::ptr::null_mut(),
         };
+        // Go judges the integer tokens as written; serde would turn
+        // 1000000000000000000000 into 1e+21 before canonical_json sees it.
+        if let Err(e) = ratify_protocol::canonical::check_integer_domain(&s) {
+            set_err(err_out, &e);
+            return std::ptr::null_mut();
+        }
         let value: serde_json::Value = match serde_json::from_str(&s) {
             Ok(v) => v,
             Err(e) => {

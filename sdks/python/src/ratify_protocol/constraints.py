@@ -72,6 +72,7 @@ def _evaluate_constraint(
 ) -> str | None:
     t = c.type
     ctx = _as_binary64_context(ctx)
+    c = _as_binary64_constraint(c)
     if t == "resource_path":
         # SPEC §5.7.3. Absent context -> constraint_unverifiable; present but
         # unacceptable context (mismatch, invalid path) -> constraint_denied.
@@ -163,8 +164,7 @@ def _evaluate_constraint(
         else:
             if not (ctx.current_lon >= c.min_lon or ctx.current_lon <= c.max_lon):
                 return f"longitude {ctx.current_lon:.6f} outside wrapped [{c.min_lon:.6f}, {c.max_lon:.6f}]"
-        # Decided on the binary64 values, as canonical bytes and Go are.
-        has_alt = to_binary64(c.min_alt_m) != 0.0 or to_binary64(c.max_alt_m) != 0.0
+        has_alt = c.min_alt_m != 0.0 or c.max_alt_m != 0.0
         if has_alt:
             if ctx.current_alt_m is None:
                 return "constraint_unverifiable: no altitude in context but bbox has altitude bounds"
@@ -356,6 +356,32 @@ def _as_binary64(x: Any) -> Any:
 def _as_binary64_context(ctx: VerifierContext) -> VerifierContext:
     changes = {f: _as_binary64(getattr(ctx, f)) for f in _NUMERIC_CONTEXT_FIELDS}
     return dataclasses.replace(ctx, **changes)
+
+
+_FLOAT_CONSTRAINT_FIELDS = (
+    "lat", "lon", "radius_m", "min_lat", "min_lon", "max_lat", "max_lon",
+    "min_alt_m", "max_alt_m", "max_mps", "max_amount",
+)
+
+
+def _as_binary64_constraint(c: Constraint) -> Constraint:
+    """The constraint's float fields as the binary64 values its signed bytes
+    carry and Go evaluates, so a Decimal bound that rounds to 0 or to 1 is
+    judged as 0 or 1. Values that are not numbers stay as they are for the
+    validity checks to refuse."""
+
+    def conv(x: Any) -> Any:
+        try:
+            return _as_binary64(x)
+        except (ArithmeticError, TypeError, ValueError):
+            return x
+
+    changes = {f: conv(getattr(c, f)) for f in _FLOAT_CONSTRAINT_FIELDS}
+    if isinstance(c.points, (list, tuple)):
+        changes["points"] = [
+            [conv(a) for a in pt] if isinstance(pt, (list, tuple)) else pt for pt in c.points
+        ]
+    return dataclasses.replace(c, **changes)
 
 
 def _non_finite_params(t: str) -> str:

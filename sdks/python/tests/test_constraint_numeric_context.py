@@ -84,3 +84,25 @@ def test_non_finite_constraint_parameters_are_denied(c):
         current_speed_mps=1, requested_amount=1, requested_currency="USD",
     )
     assert ev(c, ctx) == f"malformed {c.type}: parameters must be finite numbers"
+
+
+def test_exact_types_are_evaluated_as_binary64():
+    # Python evaluates the float the other SDKs would receive. 100 plus 1e-18
+    # is 100.0 in binary64, so it passes a 100 cap in every SDK alike.
+    ctx = VerifierContext(requested_amount=Decimal("100.000000000000000001"), requested_currency="USD")
+    assert ev(AMOUNT, ctx) is None
+    # A Fraction too large for a float is infinite in binary64: refused.
+    huge = VerifierContext(requested_amount=Fraction(10**400), requested_currency="USD")
+    assert ev(AMOUNT, huge) == "invalid requested amount: must be a finite, non-negative number"
+
+
+def test_empty_currency_is_absent():
+    ctx = VerifierContext(requested_amount=1, requested_currency="")
+    assert ev(AMOUNT, ctx) == "constraint_unverifiable: no requested currency in context"
+
+
+def test_negative_zero_constraint_values_sign_as_zero():
+    from ratify_protocol.canonical import canonical_json
+
+    c = {"lat": -0.0, "lon": -0.0, "radius_m": 10.0, "type": "geo_circle"}
+    assert b"-0" not in canonical_json(c)

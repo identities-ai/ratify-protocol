@@ -894,20 +894,25 @@ def verifier_context_hash(ctx: Optional[VerifierContext]) -> bytes:
     c = ctx if ctx is not None else VerifierContext()
     # has_* booleans derived from field presence so the canonical hash matches
     # the Go reference's explicit Has* fields.
+    # As in Go, a field is hashed only when its presence flag holds (the
+    # location fields need both lat and lon; the currency needs an amount);
+    # otherwise it is 0 or "". Numbers are hashed as binary64, like every
+    # other SDK; a NaN or infinity makes canonical_json raise ValueError, as
+    # Go's encoder fails.
+    has_location = c.current_lat is not None and c.current_lon is not None
+    has_speed = c.current_speed_mps is not None
+    has_amount = c.requested_amount is not None
+    alt = c.current_alt_m if c.current_alt_m is not None else 0.0
     signable = {
-        "current_alt_m": c.current_alt_m if c.current_alt_m is not None else 0.0,
-        "current_lat": c.current_lat if c.current_lat is not None else 0.0,
-        "current_lon": c.current_lon if c.current_lon is not None else 0.0,
-        "current_speed_mps": (
-            c.current_speed_mps if c.current_speed_mps is not None else 0.0
-        ),
-        "has_amount": c.requested_amount is not None,
-        "has_location": c.current_lat is not None and c.current_lon is not None,
-        "has_speed": c.current_speed_mps is not None,
-        "requested_amount": (
-            c.requested_amount if c.requested_amount is not None else 0.0
-        ),
-        "requested_currency": c.requested_currency or "",
+        "current_alt_m": float(alt) if has_location else 0.0,
+        "current_lat": float(c.current_lat) if has_location else 0.0,
+        "current_lon": float(c.current_lon) if has_location else 0.0,
+        "current_speed_mps": float(c.current_speed_mps) if has_speed else 0.0,
+        "has_amount": has_amount,
+        "has_location": has_location,
+        "has_speed": has_speed,
+        "requested_amount": float(c.requested_amount) if has_amount else 0.0,
+        "requested_currency": (c.requested_currency or "") if has_amount else "",
     }
     return sha256(canonical_json(signable)).digest()
 

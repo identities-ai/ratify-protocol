@@ -173,17 +173,23 @@ export function verifierContextHash(ctx: VerifierContext): Uint8Array {
   // has_* booleans derived from field presence so the canonical hash matches
   // the Go reference, which carries explicit Has* fields. invocations_in_window
   // (a closure) is excluded — closures don't serialize.
+  // As in Go, a field is hashed only when its presence flag holds (the
+  // location fields need both lat and lon; the currency needs an amount);
+  // otherwise it is 0 or "". canonicalJSON throws on NaN or infinity, as
+  // Go's encoder fails.
+  const hasLocation = ctx.current_lat !== undefined && ctx.current_lon !== undefined;
+  const hasSpeed = ctx.current_speed_mps !== undefined;
+  const hasAmount = ctx.requested_amount !== undefined;
   const signable = {
-    current_alt_m: ctx.current_alt_m ?? 0,
-    current_lat: ctx.current_lat ?? 0,
-    current_lon: ctx.current_lon ?? 0,
-    current_speed_mps: ctx.current_speed_mps ?? 0,
-    has_amount: ctx.requested_amount !== undefined,
-    has_location:
-      ctx.current_lat !== undefined && ctx.current_lon !== undefined,
-    has_speed: ctx.current_speed_mps !== undefined,
-    requested_amount: ctx.requested_amount ?? 0,
-    requested_currency: ctx.requested_currency ?? "",
+    current_alt_m: hasLocation ? (ctx.current_alt_m ?? 0) : 0,
+    current_lat: hasLocation ? ctx.current_lat! : 0,
+    current_lon: hasLocation ? ctx.current_lon! : 0,
+    current_speed_mps: hasSpeed ? ctx.current_speed_mps! : 0,
+    has_amount: hasAmount,
+    has_location: hasLocation,
+    has_speed: hasSpeed,
+    requested_amount: hasAmount ? ctx.requested_amount! : 0,
+    requested_currency: hasAmount ? (ctx.requested_currency ?? "") : "",
   };
   return sha256(canonicalJSON(signable));
 }

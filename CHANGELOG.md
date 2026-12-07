@@ -27,10 +27,24 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   `1e-7`, Python and Rust wrote `1e+21` as 22 digits, Rust could pick the
   wrong final digit for a value exactly between two shortest digit strings,
   and Go wrote negative zero as `-0`. A cert carrying such a value failed
-  signature checks in the other SDKs; certs that verified before still
-  verify. Python's wire decoder now refuses the non-JSON literals `NaN` and
-  `Infinity`, and a cert it cannot serialize fails the signature check
-  instead of raising. One shared vector pins the signed bytes.
+  signature checks in the other SDKs. **Compatibility:** such a cert, issued
+  by an earlier release, verified only in the SDK that issued it and now
+  fails `bad_signature` there too; reissue it. This affects only certs with
+  a constraint value below 1e-4 in magnitude (Python), below 1e-6 (Rust),
+  equal to -0 (Go), at least 1e21 (Python and Rust), or exactly halfway
+  between two shortest digit strings (Rust). The PolicyVerdict context hash
+  uses the same number form, and every SDK now hashes a location, speed or
+  amount only when it is present (Go's rule), so a cached verdict for such a
+  context must be reissued. Python's wire decoder now refuses the non-JSON
+  literals `NaN` and `Infinity`, and a cert it cannot serialize fails the
+  signature check instead of raising. Shared vectors pin the signed bytes.
+- **Cross-SDK agreement (v1):** constraint `error_reason` text is now
+  byte-identical. TypeScript rounded an exact tie up (`1.13` where Go,
+  Python and Rust write `1.12`) and wrote values of 1e21 or more with an
+  exponent. A missing currency now reads `constraint_unverifiable: no
+  requested currency in context` in every SDK (an empty currency counts as
+  missing), and Python evaluates Decimal, Fraction and int context values as
+  the binary64 values the other SDKs receive.
 - **Cross-SDK agreement (v1):** `time_window` start and end must be exactly
   two ASCII digits, a colon and two ASCII digits. Python accepted `+9:00`
   and full-width digits, Rust accepted `+9:00`, TypeScript accepted ` 9:00`

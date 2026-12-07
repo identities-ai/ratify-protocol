@@ -802,8 +802,8 @@ func runVerifyFixture(t *testing.T, fx *fixtureFile) {
 		// An empty expected entry means the cert has no canonical bytes:
 		// building them must fail.
 		if fx.Expected.DelegationSignBytesHex[i] == "" {
-			if err == nil {
-				t.Errorf("cert %d: DelegationSignBytes succeeded; the fixture expects it to fail", i)
+			if err == nil || !strings.Contains(err.Error(), "outside the safe-integer range") {
+				t.Errorf("cert %d: DelegationSignBytes = %v; the fixture expects the safe-integer refusal", i, err)
 			}
 			continue
 		}

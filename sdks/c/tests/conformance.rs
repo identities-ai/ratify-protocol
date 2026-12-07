@@ -30,7 +30,7 @@ use ratify_c::{
     ratify_string_free, ratify_transaction_receipt_sign_bytes_hex,
     ratify_transaction_receipt_verify_full, ratify_verify_bundle_opts_v2,
     ratify_verify_challenge_signature, ratify_verify_result_free,
-    ratify_verify_result_identity_status, ratify_verify_result_is_valid,
+    ratify_verify_result_error_reason, ratify_verify_result_identity_status, ratify_verify_result_is_valid,
     ratify_verify_streamed_turn, ratify_witness_entry_sig_ed25519_hex,
     ratify_witness_entry_sig_ml_dsa_65_hex, ratify_witness_entry_sign_bytes_hex,
     ratify_witness_entry_verify, RatifyResourceContext, RatifyStatus, RatifyStreamContext,
@@ -169,6 +169,8 @@ struct Expected {
 struct VerifyResult {
     valid: bool,
     identity_status: String,
+    #[serde(default)]
+    error_reason: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -423,7 +425,13 @@ unsafe fn check_verify_sign_bytes(
                 // bytes: building them must fail.
                 if want[i].is_empty() {
                     if got.is_null() {
-                        take_err(&mut err);
+                        let msg = take_err(&mut err);
+                        if !msg.contains("outside the safe-integer range") {
+                            failures.push(format!(
+                                "{}: cert {i}: delegation_sign_bytes_hex failed for another reason: {msg}",
+                                fixture.name
+                            ));
+                        }
                     } else {
                         ratify_string_free(got);
                         failures.push(format!(
@@ -711,17 +719,29 @@ unsafe fn run_verify_fixture(fixture: &Fixture, failures: &mut Vec<String>) -> b
         ratify_string_free(status_ptr);
         s
     };
+    let reason_ptr = ratify_verify_result_error_reason(result);
+    let got_reason = if reason_ptr.is_null() {
+        String::new()
+    } else {
+        let s = CStr::from_ptr(reason_ptr).to_string_lossy().into_owned();
+        ratify_string_free(reason_ptr);
+        s
+    };
     ratify_verify_result_free(result);
     if !err.is_null() {
         ratify_error_free(err);
     }
 
-    if got_valid == expected.valid && got_status == expected.identity_status {
+    if got_valid == expected.valid
+        && got_status == expected.identity_status
+        && got_reason == expected.error_reason
+    {
         true
     } else {
         failures.push(format!(
-            "[{}]\n  expected: valid={} status={}\n  got:      valid={} status={}",
-            fixture.name, expected.valid, expected.identity_status, got_valid, got_status
+            "[{}]\n  expected: valid={} status={} reason={:?}\n  got:      valid={} status={} reason={:?}",
+            fixture.name, expected.valid, expected.identity_status, expected.error_reason,
+            got_valid, got_status, got_reason
         ));
         false
     }

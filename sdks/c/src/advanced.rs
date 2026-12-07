@@ -731,7 +731,10 @@ pub unsafe extern "C" fn ratify_revocation_list_issue(
                     ml_dsa_65: vec![0u8; 3309],
                 },
             };
-            issue_revocation_list(&mut list, &issuer_ref.1);
+            if let Err(e) = issue_revocation_list(&mut list, &issuer_ref.1) {
+                set_err(err_out, &e);
+                return RatifyStatus::RatifyErrBadArgument;
+            }
             *out = Box::into_raw(Box::new(RatifyRevocationList(list)));
             RatifyStatus::RatifyOk
         },
@@ -919,7 +922,10 @@ pub unsafe extern "C" fn ratify_revocation_push_issue(
                     ml_dsa_65: vec![0u8; 3309],
                 },
             };
-            issue_revocation_push(&mut push, &issuer_ref.1);
+            if let Err(e) = issue_revocation_push(&mut push, &issuer_ref.1) {
+                set_err(err_out, &e);
+                return RatifyStatus::RatifyErrBadArgument;
+            }
             *out = Box::into_raw(Box::new(RatifyRevocationPush(push)));
             RatifyStatus::RatifyOk
         },
@@ -1089,7 +1095,10 @@ pub unsafe extern "C" fn ratify_witness_entry_issue(
                     ml_dsa_65: vec![0u8; 3309],
                 },
             };
-            issue_witness_entry(&mut entry, &witness_ref.1);
+            if let Err(e) = issue_witness_entry(&mut entry, &witness_ref.1) {
+                set_err(err_out, &e);
+                return RatifyStatus::RatifyErrBadArgument;
+            }
             *out = Box::into_raw(Box::new(RatifyWitnessEntry(entry)));
             RatifyStatus::RatifyOk
         },
@@ -1263,7 +1272,10 @@ pub unsafe extern "C" fn ratify_key_rotation_issue(
             // issue_key_rotation_statement panics, writing nothing, only if
             // a signature fails the signer-output check (SPEC §8.1); the
             // guard returns an error and clears `out`.
-            issue_key_rotation_statement(&mut stmt, &old_ref.1, &new_ref.1);
+            if let Err(e) = issue_key_rotation_statement(&mut stmt, &old_ref.1, &new_ref.1) {
+                set_err(err_out, &e);
+                return RatifyStatus::RatifyErrBadArgument;
+            }
             *out = Box::into_raw(Box::new(RatifyKeyRotation(stmt)));
             RatifyStatus::RatifyOk
         },
@@ -1862,8 +1874,13 @@ pub unsafe extern "C" fn ratify_transaction_receipt_sign_party(
             }
         };
         let agent_ref = &*agent;
-        // sign_transaction_receipt_party is infallible in the Rust SDK
-        let sig = sign_transaction_receipt_party(&receipt, &pid_str, &agent_ref.1);
+        let sig = match sign_transaction_receipt_party(&receipt, &pid_str, &agent_ref.1) {
+            Ok(sig) => sig,
+            Err(e) => {
+                set_err(err_out, &e);
+                return std::ptr::null_mut();
+            }
+        };
         match serde_json::to_string(&sig) {
             Ok(s) => new_cstring(&s),
             Err(e) => {
@@ -1949,7 +1966,7 @@ pub unsafe extern "C" fn ratify_transaction_receipt_free(handle: *mut RatifyTran
 /// Writes exactly 32 bytes to `out_32`. Used as `chain_hash` in SessionTokens
 /// to bind a session to a specific delegation chain — if any cert in the chain
 /// is replaced, the hash changes and the session token is invalidated.
-/// Returns `RATIFY_ERR_JSON` when a cert has no canonical bytes (an integer
+/// Returns `RatifyErrJson` when a cert has no canonical bytes (an integer
 /// beyond the safe-integer range, SPEC §6.2).
 #[no_mangle]
 pub unsafe extern "C" fn ratify_chain_hash(
@@ -2094,7 +2111,13 @@ pub unsafe extern "C" fn ratify_revocation_list_sign_bytes_hex(
                 return std::ptr::null_mut();
             }
         };
-        new_cstring(&hex_encode(&revocation_sign_bytes(&list)))
+        match revocation_sign_bytes(&list) {
+            Ok(b) => new_cstring(&hex_encode(&b)),
+            Err(e) => {
+                set_err(err_out, &e);
+                std::ptr::null_mut()
+            }
+        }
     })
 }
 
@@ -2116,7 +2139,13 @@ pub unsafe extern "C" fn ratify_revocation_push_sign_bytes_hex(
                 return std::ptr::null_mut();
             }
         };
-        new_cstring(&hex_encode(&revocation_push_sign_bytes(&push)))
+        match revocation_push_sign_bytes(&push) {
+            Ok(b) => new_cstring(&hex_encode(&b)),
+            Err(e) => {
+                set_err(err_out, &e);
+                std::ptr::null_mut()
+            }
+        }
     })
 }
 
@@ -2182,7 +2211,13 @@ pub unsafe extern "C" fn ratify_key_rotation_sign_bytes_hex(
                 return std::ptr::null_mut();
             }
         };
-        new_cstring(&hex_encode(&key_rotation_sign_bytes(&stmt)))
+        match key_rotation_sign_bytes(&stmt) {
+            Ok(b) => new_cstring(&hex_encode(&b)),
+            Err(e) => {
+                set_err(err_out, &e);
+                std::ptr::null_mut()
+            }
+        }
     })
 }
 
@@ -2204,7 +2239,13 @@ pub unsafe extern "C" fn ratify_session_token_sign_bytes_hex(
                 return std::ptr::null_mut();
             }
         };
-        new_cstring(&hex_encode(&session_token_sign_bytes(&token)))
+        match session_token_sign_bytes(&token) {
+            Ok(b) => new_cstring(&hex_encode(&b)),
+            Err(e) => {
+                set_err(err_out, &e);
+                std::ptr::null_mut()
+            }
+        }
     })
 }
 
@@ -2248,7 +2289,13 @@ pub unsafe extern "C" fn ratify_transaction_receipt_sign_bytes_hex(
                 return std::ptr::null_mut();
             }
         };
-        new_cstring(&hex_encode(&transaction_receipt_sign_bytes(&receipt)))
+        match transaction_receipt_sign_bytes(&receipt) {
+            Ok(b) => new_cstring(&hex_encode(&b)),
+            Err(e) => {
+                set_err(err_out, &e);
+                std::ptr::null_mut()
+            }
+        }
     })
 }
 
@@ -2270,7 +2317,13 @@ pub unsafe extern "C" fn ratify_witness_entry_sign_bytes_hex(
                 return std::ptr::null_mut();
             }
         };
-        new_cstring(&hex_encode(&witness_entry_sign_bytes(&entry)))
+        match witness_entry_sign_bytes(&entry) {
+            Ok(b) => new_cstring(&hex_encode(&b)),
+            Err(e) => {
+                set_err(err_out, &e);
+                std::ptr::null_mut()
+            }
+        }
     })
 }
 

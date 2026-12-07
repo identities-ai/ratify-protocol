@@ -37,3 +37,43 @@ test("the context hash refuses an amount beyond the safe-integer range", () => {
   assert.throws(() => verifierContextHash({ requested_amount: 1e16, requested_currency: "USD" }), /safe-integer range/);
   verifierContextHash({ requested_amount: 9007199254740991, requested_currency: "USD" });
 });
+
+// Every verify path must fail closed, as Go does, rather than throw when a
+// value has no canonical form.
+import { readFileSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { decodeProofBundle, decodeSessionToken, verifyBundle, verifySessionTokenE } from "../src/index.js";
+import { toWireText } from "./helpers/wire_text.js";
+
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "testvectors", "v1");
+const fixture = (name: string) => JSON.parse(readFileSync(join(FIXTURES, name), "utf8"));
+
+test("verify returns policy_error when the context amount has no canonical form", async () => {
+  const fx = fixture("happy_path_depth_1.json");
+  const bundle = decodeProofBundle(toWireText(fx.bundle));
+  const got = await verifyBundle(bundle, {
+    required_scope: fx.expected.verify_options.required_scope,
+    now: fx.expected.verify_options.now,
+    context: { requested_amount: 1e16, requested_currency: "USD" },
+    policy_verdict: {
+      version: 1, verdict_id: "v", agent_id: bundle.agent_id, scope: "meeting:attend", allow: true,
+      context_hash: new Uint8Array(32), issued_at: 0, valid_until: 1, mac: new Uint8Array(32),
+    },
+    policy_secret: new Uint8Array(32).fill(7),
+  });
+  assert.equal(got.valid, false);
+  assert.equal(got.identity_status, "invalid");
+  assert.equal(
+    got.error_reason,
+    "policy_error: verifier context hash failed: canonicalizing verifier context: canonical JSON: integer 10000000000000000 outside the safe-integer range [-(2^53-1), 2^53-1]",
+  );
+});
+
+test("session token MAC check fails closed for an out-of-range field", () => {
+  const fx = fixture("session_token_valid.json");
+  const token = decodeSessionToken(JSON.stringify(fx.session_token.token));
+  token.valid_until = 2 ** 53;
+  const err = verifySessionTokenE(token, new Uint8Array(32).fill(1), 0);
+  assert.match(err ?? "", /^serializing session token for MAC check: canonical JSON: integer 9007199254740992 outside/);
+});

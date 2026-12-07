@@ -10,6 +10,7 @@
 // stream fields — with errors that name the offending field.
 
 import { test } from "node:test";
+import { toWireText } from "./helpers/wire_text.js";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -96,12 +97,21 @@ test("wire: unencodable corpus is present", () => {
 
 for (const { name, raw } of unencodable) {
   test(`wire: cert beyond the safe-integer range decodes but does not encode: ${name}`, () => {
-    const bundle = decodeProofBundle(JSON.stringify(raw.bundle));
+    const bundle = decodeProofBundle(toWireText(raw.bundle));
     assert.throws(() => encodeProofBundle(bundle), /safe-integer range/);
-    for (const c of raw.cert_chain as Record<string, unknown>[]) {
-      const cert = decodeDelegationCert(JSON.stringify(c));
-      assert.throws(() => encodeDelegationCert(cert), /safe-integer range/);
-    }
+    // The same value spelled as an integer token is refused on the wire.
+    assert.throws(() => decodeProofBundle(JSON.stringify(raw.bundle)), /wire: integer 10000000000000000 outside the safe-integer range/);
+    // Only the certs whose expected sign bytes are empty lack a canonical
+    // form; any other cert in the chain must still round-trip.
+    const wants = (raw.expected as { delegation_sign_bytes_hex: string[] }).delegation_sign_bytes_hex;
+    (raw.cert_chain as Record<string, unknown>[]).forEach((c, i) => {
+      const cert = decodeDelegationCert(toWireText(c));
+      if (wants[i] === "") {
+        assert.throws(() => encodeDelegationCert(cert), /safe-integer range/);
+      } else {
+        assert.equal(encodeDelegationCert(cert), canonicalText(c));
+      }
+    });
   });
 }
 
@@ -441,7 +451,8 @@ test("wire: rejects issued_at beyond the safe-integer bounds", () => {
     );
     assert.throws(
       () => decodeSessionToken(doc),
-      /issued_at: integer outside the safe-integer range/,
+      // Go's wire check refuses the token before any field is read.
+      new RegExp(`wire: integer ${outside} outside the safe-integer range`),
       `issued_at=${outside} must be rejected`,
     );
   }

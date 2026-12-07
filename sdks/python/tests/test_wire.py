@@ -97,10 +97,15 @@ def test_cert_beyond_safe_integer_decodes_but_does_not_encode(name: str, fx: dic
     bundle = decode_proof_bundle(json.dumps(fx["bundle"]))
     with pytest.raises(ValueError, match="safe-integer range"):
         encode_proof_bundle(bundle)
-    for raw in fx["cert_chain"]:
+    # Only the certs whose expected sign bytes are empty lack a canonical
+    # form; any other cert in the chain must still round-trip.
+    for raw, want in zip(fx["cert_chain"], fx["expected"]["delegation_sign_bytes_hex"]):
         cert = decode_delegation_cert(json.dumps(raw))
-        with pytest.raises(ValueError, match="safe-integer range"):
-            encode_delegation_cert(cert)
+        if want == "":
+            with pytest.raises(ValueError, match="safe-integer range"):
+                encode_delegation_cert(cert)
+        else:
+            assert encode_delegation_cert(cert) == _canonical_text(raw)
 
 
 @pytest.mark.parametrize("name,raw", _CERTS, ids=[n for n, _ in _CERTS])
@@ -383,8 +388,9 @@ def test_rejects_issued_at_beyond_safe_integer_bounds():
     for outside in (2**53, -(2**53)):
         raw = _load_token()
         raw["issued_at"] = outside
+        # Go's wire check refuses the token before any field is read.
         with pytest.raises(
-            ValueError, match="issued_at: integer outside the safe-integer range"
+            ValueError, match=f"wire: integer {outside} outside the safe-integer range"
         ):
             decode_session_token(json.dumps(raw))
 

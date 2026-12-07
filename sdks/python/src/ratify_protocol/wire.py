@@ -460,6 +460,19 @@ def _decode_constraint_obj(obj: dict, path: str) -> Constraint:
 # Strict field accessors
 # ============================================================================
 
+def _parse_safe_int(token: str) -> int:
+    """parse_int hook: every integer token on the wire must lie within the
+    safe-integer range (SPEC §6.2), as Go's wire check requires for every
+    number token. A float field spelled as an out-of-range integer (for
+    example max_amount 10000000000000000) is refused here, not later."""
+    digits = token.lstrip("-")
+    if len(digits) > 16 or int(token) > 2**53 - 1 or int(token) < -(2**53 - 1):
+        raise ValueError(
+            f"wire: integer {token} outside the safe-integer range [-(2^53-1), 2^53-1]"
+        )
+    return int(token)
+
+
 def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict:
     """object_pairs_hook that fails closed on duplicated object keys.
 
@@ -498,6 +511,7 @@ def _parse(data: str | bytes) -> Any:
             text,
             object_pairs_hook=_reject_duplicate_keys,
             parse_constant=_reject_non_json_constant,
+            parse_int=_parse_safe_int,
         )
     except json.JSONDecodeError as e:
         raise ValueError(f"wire: invalid JSON: {e}") from e

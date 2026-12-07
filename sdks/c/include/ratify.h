@@ -1839,7 +1839,7 @@ void ratify_transaction_receipt_free(struct RatifyTransactionReceipt *handle);
 // Writes exactly 32 bytes to `out_32`. Used as `chain_hash` in SessionTokens
 // to bind a session to a specific delegation chain — if any cert in the chain
 // is replaced, the hash changes and the session token is invalidated.
-// Returns `RATIFY_ERR_JSON` when a cert has no canonical bytes (an integer
+// Returns `RatifyErrJson` when a cert has no canonical bytes (an integer
 // beyond the safe-integer range, SPEC §6.2).
 enum RatifyStatus ratify_chain_hash(const struct RatifyProofBundle *bundle,
                                     unsigned char *out_32,

@@ -683,7 +683,10 @@ pub fn verify_transaction_receipt(
     }
 
     // Canonical signable bytes.
-    let signable = transaction_receipt_sign_bytes(receipt);
+    let signable = match transaction_receipt_sign_bytes(receipt) {
+        Ok(b) => b,
+        Err(e) => return receipt_fail(&format!("signable_serialize: {}", e)),
+    };
 
     let mut party_results = Vec::with_capacity(receipt.parties.len());
     for p in &receipt.parties {

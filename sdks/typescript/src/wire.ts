@@ -675,6 +675,8 @@ function parseInput(input: string | Uint8Array): unknown {
 // (the same key text in different sibling objects is fine). Returns the
 // set of root-relative paths (e.g. "delegations[0].issued_at") whose
 // numeric token carries a fraction or exponent.
+const SAFE_MAX_BIG = BigInt(Number.MAX_SAFE_INTEGER);
+
 function scanWireText(text: string): Set<string> {
   const floatPaths = new Set<string>();
   interface Frame {
@@ -739,7 +741,18 @@ function scanWireText(text: string): Set<string> {
         if (text[j] === "." || text[j] === "e" || text[j] === "E") isFloat = true;
         j++;
       }
-      if (isFloat) floatPaths.add(pathTo(leafSeg()));
+      if (isFloat) {
+        floatPaths.add(pathTo(leafSeg()));
+      } else {
+        // As Go's wire check: every integer token, in any field, must lie
+        // within the safe-integer range (SPEC §6.2). A float field spelled
+        // 10000000000000000 is refused here rather than later.
+        const token = text.slice(i, j);
+        const big = BigInt(token);
+        if (big > SAFE_MAX_BIG || big < -SAFE_MAX_BIG) {
+          throw new Error(`wire: integer ${token} outside the safe-integer range [-(2^53-1), 2^53-1]`);
+        }
+      }
       i = j;
       valueDone();
       continue;

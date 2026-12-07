@@ -40,23 +40,35 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   literals `NaN` and `Infinity`, and a cert it cannot serialize fails the
   signature check instead of raising. Shared vectors pin the signed bytes.
 - **Cross-SDK agreement (v1):** canonical JSON may not carry an integer
-  beyond 2^53-1 (SPEC §6.2), and every SDK now enforces that for constraint
-  floats as Go already did. A whole-number bound from 2^53 up to 10^21 (for
-  example `max_amount` 1e16) is written as such an integer, so TypeScript,
-  Python and Rust signed a cert that Go refused; a cert spelling the bound
+  beyond 2^53-1 (SPEC §6.2), and every SDK now enforces that as Go already
+  did. A whole-number constraint bound from 2^53 up to 10^21 (for example
+  `max_amount` 1e16) is written as such an integer, so TypeScript, Python
+  and Rust signed a cert that Go refused, and a cert spelling the bound
   `1e+16` on the wire verified in those SDKs and failed `bad_signature` in
-  Go. Issuing such a cert now fails in every SDK, and verifying one fails
-  `bad_signature: cert N: serializing delegation for verification: canonical
-  JSON: integer ... outside the safe-integer range` everywhere. The same rule
-  covers the PolicyVerdict context hash, Python's big `int` values and
-  TypeScript's `bigint`. **API change:** in Rust, `delegation_sign_bytes`,
-  `chain_hash` and `canonical_json` now return `Result`; in C,
-  `ratify_delegation_sign_bytes_hex` and `ratify_canonical_json` return NULL
-  with an error and `ratify_chain_hash` returns `RATIFY_ERR_JSON` for such a
-  cert, and `ratify_delegation_issue` refuses an `expires_at` beyond the
-  range. **Compatibility:** a cert with such a bound, issued by TypeScript,
-  Python or Rust, no longer verifies anywhere; reissue it with a smaller
-  bound. A shared vector pins the verdict.
+  Go. Now every SDK refuses to issue it, and verifying it fails
+  `bad_signature: cert N: serializing delegation for verification:
+  canonical JSON: integer ... outside the safe-integer range`. The same
+  refusal covers every other signed or hashed v1 object (revocation lists
+  and pushes, witness entries, key rotations, session tokens, transaction
+  and verification receipts, policy verdicts, the bundle and chain hashes
+  and the context hash), and each verify path fails closed with Go's
+  message instead of throwing; a context amount of 1e16 with a cached
+  PolicyVerdict returns `policy_error`. TypeScript and Python wire decoders
+  now refuse an out-of-range integer token in any field, as Go does.
+  Python reads float constraint fields as binary64, so `100`,
+  `Decimal("100")` and `100.0` sign the same bytes, and `10**21` signs as
+  `1e+21`. **API change:** in Rust, `delegation_sign_bytes`, `chain_hash`,
+  `canonical_json` and the revocation, revocation push, witness, key
+  rotation, transaction receipt and session token sign-bytes functions
+  return `Result`, as do `issue_revocation_list`, `issue_revocation_push`,
+  `issue_witness_entry`, `issue_key_rotation_statement` and
+  `sign_transaction_receipt_party`. In C, the sign-bytes and
+  `ratify_canonical_json` functions return NULL with an error,
+  `ratify_chain_hash` returns `RatifyErrJson`, and the issuers return
+  `RatifyErrBadArgument` for such values. **Compatibility:** a cert or
+  object with such a value, issued by TypeScript, Python or Rust, no longer
+  verifies anywhere; reissue it. A shared vector pins the verdict, and the
+  C harness now compares `error_reason` byte for byte.
 - **Cross-SDK agreement (v1):** Rust, C, Swift and Kotlin now parse JSON
   numbers with correct rounding. A constraint value with 16 or 17
   significant digits could be read one binary step off, so a valid cert

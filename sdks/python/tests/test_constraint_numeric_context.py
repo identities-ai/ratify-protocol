@@ -106,3 +106,16 @@ def test_negative_zero_constraint_values_sign_as_zero():
 
     c = {"lat": -0.0, "lon": -0.0, "radius_m": 10.0, "type": "geo_circle"}
     assert b"-0" not in canonical_json(c)
+
+
+def test_max_rate_refuses_nan_and_non_numbers():
+    # NaN compares false against the limit and would otherwise authorize.
+    from decimal import Decimal as D
+
+    rate = Constraint(type="max_rate", count=5, window_s=60)
+    for bad in (float("nan"), D("NaN"), None, "3", True):
+        ctx = VerifierContext(invocations_in_window=lambda _c, _w, v=bad: v)
+        got = ev(rate, ctx)
+        assert got is not None and got.startswith("constraint_unverifiable: rate counter returned"), (bad, got)
+    ok = VerifierContext(invocations_in_window=lambda _c, _w: 4)
+    assert ev(rate, ok) is None

@@ -3269,6 +3269,7 @@ var fixtureGenerators = []func() *fixture{
 	genTimeWindowBadEndMinute60,
 	genTimeWindowBadEndTrailingSpace,
 	genTimeWindowBadStartAndUnknownZone,
+	genConstraintGeoCircleSeventeenDigitsAccept,
 	genTransactionReceiptTwoPartyValid,
 	genRejectTransactionReceiptMissingPartySignature,
 	genRejectTransactionReceiptPartyTampered,
@@ -3694,4 +3695,16 @@ func genTimeWindowBadStartAndUnknownZone() *fixture {
 		"time_window with a bad start and a zone that is not an IANA name. Every SDK checks start, end, then zone, "+
 			"so the start is reported.",
 		"00000000-0000-0000-0000-00000000008f", "+9:00", "17:00", "Mars/Olympus", "bad start time: +9:00")
+}
+
+func genConstraintGeoCircleSeventeenDigitsAccept() *fixture {
+	// 17 significant digits: a JSON parser that is not correctly rounded
+	// reads this one binary step off and rebuilds different signed bytes.
+	c := ratify.Constraint{Type: ratify.ConstraintGeoCircle, Lat: -19.971749711342042, Lon: 12.336305790755759, RadiusM: 1000}
+	ctx := ratify.VerifierContext{CurrentLat: -19.971749711342042, CurrentLon: 12.336305790755759, HasLocation: true}
+	return buildExpectFixture("constraint_geo_circle_seventeen_digits_accept",
+		"geo_circle whose center has 17 significant digits; the agent is at the center. Every SDK must parse the "+
+			"numbers exactly to rebuild the signed bytes: accepted.",
+		"00000000-0000-0000-0000-000000000090", ratify.ScopeVehicleOperate, c, ctx,
+		&verifierContextInput{CurrentLat: f64(-19.971749711342042), CurrentLon: f64(12.336305790755759)}, "", "")
 }

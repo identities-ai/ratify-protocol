@@ -395,10 +395,11 @@ function pointInPolygon(
 }
 
 function parseHHMM(s: string): number | null {
-  if (s.length !== 5 || s[2] !== ":") return null;
+  // Exactly two ASCII digits, a colon, two ASCII digits. Number() alone
+  // would accept " 9", "+9" and "9.".
+  if (!/^[0-9]{2}:[0-9]{2}$/.test(s)) return null;
   const h = Number(s.slice(0, 2));
   const m = Number(s.slice(3, 5));
-  if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
   if (h < 0 || h > 23 || m < 0 || m > 59) return null;
   return h * 60 + m;
 }

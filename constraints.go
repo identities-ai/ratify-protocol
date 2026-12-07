@@ -189,6 +189,16 @@ func evaluateConstraint(c Constraint, certID string, ctx VerifierContext, now ti
 		if c.TZ == "" || c.Start == "" || c.End == "" {
 			return fmt.Errorf("malformed time_window: tz/start/end required")
 		}
+		// Start, end, then zone: the same order in every SDK, so a cert with
+		// several faults gets the same error_reason everywhere.
+		start, err := parseHHMM(c.Start)
+		if err != nil {
+			return fmt.Errorf("bad start time: %s", c.Start)
+		}
+		end, err := parseHHMM(c.End)
+		if err != nil {
+			return fmt.Errorf("bad end time: %s", c.End)
+		}
 		// Only exact IANA zone names. time.LoadLocation alone would resolve
 		// "Local" to the verifier's own zone and, on a case-insensitive
 		// file system, would match names without regard to case, so the
@@ -199,14 +209,6 @@ func evaluateConstraint(c Constraint, certID string, ctx VerifierContext, now ti
 		loc, err := time.LoadLocation(c.TZ)
 		if err != nil {
 			return fmt.Errorf("unknown timezone %q", c.TZ)
-		}
-		start, err := parseHHMM(c.Start)
-		if err != nil {
-			return fmt.Errorf("bad start time: %w", err)
-		}
-		end, err := parseHHMM(c.End)
-		if err != nil {
-			return fmt.Errorf("bad end time: %w", err)
 		}
 		local := now.In(loc)
 		cur := local.Hour()*60 + local.Minute()
@@ -390,9 +392,14 @@ func pointInPolygon(lat, lon float64, poly [][2]float64) bool {
 	return inside
 }
 
+func isASCIIDigit(b byte) bool { return b >= '0' && b <= '9' }
+
 // parseHHMM — "HH:MM" 24-hour clock → minutes-since-midnight.
 func parseHHMM(s string) (int, error) {
-	if len(s) != 5 || s[2] != ':' {
+	// Exactly two ASCII digits, a colon, two ASCII digits. Without the
+	// digit check, s[i]-'0' turns "1/:00" into 09:00.
+	if len(s) != 5 || s[2] != ':' || !isASCIIDigit(s[0]) || !isASCIIDigit(s[1]) ||
+		!isASCIIDigit(s[3]) || !isASCIIDigit(s[4]) {
 		return 0, fmt.Errorf("expected HH:MM, got %q", s)
 	}
 	h := int(s[0]-'0')*10 + int(s[1]-'0')

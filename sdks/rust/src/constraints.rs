@@ -398,7 +398,12 @@ fn point_in_polygon(lat: f64, lon: f64, poly: &[[f64; 2]]) -> bool {
 
 fn parse_hhmm(s: &str) -> Option<i32> {
     let b = s.as_bytes();
-    if b.len() != 5 || b[2] != b':' {
+    // Exactly two ASCII digits, a colon, two ASCII digits. i32::parse alone
+    // would accept "+9".
+    if b.len() != 5
+        || b[2] != b':'
+        || ![b[0], b[1], b[3], b[4]].iter().all(u8::is_ascii_digit)
+    {
         return None;
     }
     let h: i32 = s[0..2].parse().ok()?;

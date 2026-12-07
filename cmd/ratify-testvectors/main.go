@@ -3250,6 +3250,11 @@ var fixtureGenerators = []func() *fixture{
 	genConstraintGeoCircleNaNDenied,
 	genConstraintGeoCircleLatitudeOutOfRangeDenied,
 	genConstraintGeoPolygonNaNDenied,
+	genTimeWindowBadStartPlusSign,
+	genTimeWindowBadStartFullWidthDigits,
+	genTimeWindowBadStartNonDigitByte,
+	genTimeWindowBadStartLeadingSpace,
+	genTimeWindowBadStartTrailingDot,
 	genTransactionReceiptTwoPartyValid,
 	genRejectTransactionReceiptMissingPartySignature,
 	genRejectTransactionReceiptPartyTampered,
@@ -3461,4 +3466,53 @@ func genConstraintGeoPolygonNaNDenied() *fixture {
 	return locationFixture("constraint_geo_polygon_nan_denied",
 		"geo_polygon around Medellin; current lat and lon are NaN. Must fail constraint_denied.",
 		"00000000-0000-0000-0000-00000000007d", poly, nanF, nanF)
+}
+
+// ============================================================================
+// Malformed time_window HH:MM (SPEC §5.7.2)
+// ============================================================================
+//
+// start and end are exactly two ASCII digits, a colon and two ASCII digits.
+// Each row is a spelling that one SDK's number parser used to accept: Python
+// int() takes "+9" and full-width digits, Rust i32::parse takes "+9", JS
+// Number() takes " 9" and "9.", and Go's byte arithmetic read "1/" as 09.
+
+func timeWindowBadStartFixture(name, desc, certID, start string) *fixture {
+	c := ratify.Constraint{Type: ratify.ConstraintTimeWindow, Start: start, End: "17:00", TZ: "UTC"}
+	fx := buildContextFixture(name, desc, certID, ratify.ScopeInfrastructureMonitor, c,
+		ratify.VerifierContext{}, &verifierContextInput{})
+	if want := "bad start time: " + start; !strings.HasSuffix(fx.Expected.VerifyResult.ErrorReason, want) {
+		panic(name + ": expected error_reason ending in " + want)
+	}
+	return fx
+}
+
+func genTimeWindowBadStartPlusSign() *fixture {
+	return timeWindowBadStartFixture("constraint_time_window_bad_start_plus_sign",
+		"time_window start \"+9:00\" is not HH:MM; must fail constraint_denied, never read as 09:00.",
+		"00000000-0000-0000-0000-00000000007e", "+9:00")
+}
+
+func genTimeWindowBadStartFullWidthDigits() *fixture {
+	return timeWindowBadStartFixture("constraint_time_window_bad_start_full_width_digits",
+		"time_window start uses full-width digits (U+FF10, U+FF19); only ASCII digits are HH:MM. constraint_denied.",
+		"00000000-0000-0000-0000-00000000007f", "\uff10\uff19:00")
+}
+
+func genTimeWindowBadStartNonDigitByte() *fixture {
+	return timeWindowBadStartFixture("constraint_time_window_bad_start_non_digit_byte",
+		"time_window start \"1/:00\": '/' is the byte before '0', so digit arithmetic without a check reads 09:00. constraint_denied.",
+		"00000000-0000-0000-0000-000000000080", "1/:00")
+}
+
+func genTimeWindowBadStartLeadingSpace() *fixture {
+	return timeWindowBadStartFixture("constraint_time_window_bad_start_leading_space",
+		"time_window start \" 9:00\" has a leading space instead of a zero. constraint_denied.",
+		"00000000-0000-0000-0000-000000000081", " 9:00")
+}
+
+func genTimeWindowBadStartTrailingDot() *fixture {
+	return timeWindowBadStartFixture("constraint_time_window_bad_start_trailing_dot",
+		"time_window start \"9.:00\" is not two digits. constraint_denied.",
+		"00000000-0000-0000-0000-000000000082", "9.:00")
 }

@@ -164,7 +164,7 @@ jobs:
 
       # The pure-Python package must pass without the optional native extra:
       # that is the configuration most users install.
-      - name: full test suite (150 fixtures)
+      - name: full test suite (151 fixtures)
         run: pytest -v
 
       # Then build the optional native extra from source and re-run with it
@@ -326,7 +326,7 @@ jobs:
       - name: clippy (warnings are errors)
         run: cargo clippy --all-targets -- -D warnings
 
-      - name: full test suite (150 fixtures)
+      - name: full test suite (151 fixtures)
         run: cargo test
 
   c-sdk:
@@ -352,7 +352,7 @@ jobs:
       - name: clippy (warnings are errors)
         run: cargo clippy --all-targets -- -D warnings
 
-      - name: conformance tests (150 fixtures)
+      - name: conformance tests (151 fixtures)
         run: cargo test --test conformance -- --nocapture
 
       - name: unit tests

@@ -43,6 +43,7 @@ interface RawDoc {
 const bundles: RawDoc[] = [];
 const certs: RawDoc[] = [];
 const tokens: RawDoc[] = [];
+const unencodable: RawDoc[] = [];
 
 for (const file of readdirSync(FIXTURE_DIR).filter((f) => f.endsWith(".json")).sort()) {
   const fx = JSON.parse(readFileSync(join(FIXTURE_DIR, file), "utf8"));
@@ -52,6 +53,13 @@ for (const file of readdirSync(FIXTURE_DIR).filter((f) => f.endsWith(".json")).s
         bundles.push({ name: `${file}:${v.name}`, raw: v.input.bundle });
       }
     }
+    continue;
+  }
+  // A fixture whose expected sign bytes are empty carries a cert with no
+  // canonical form (a bound beyond the safe-integer range): it decodes, but
+  // encoding it must fail rather than emit an integer strict decoders reject.
+  if ((fx.expected?.delegation_sign_bytes_hex ?? []).includes("")) {
+    unencodable.push({ name: file, raw: fx });
     continue;
   }
   if (fx.bundle) {
@@ -81,6 +89,21 @@ test("wire: fixture corpus is non-trivial", () => {
 });
 
 // ----- Round-trip: every fixture bundle / cert / token -----
+
+test("wire: unencodable corpus is present", () => {
+  assert.ok(unencodable.length > 0);
+});
+
+for (const { name, raw } of unencodable) {
+  test(`wire: cert beyond the safe-integer range decodes but does not encode: ${name}`, () => {
+    const bundle = decodeProofBundle(JSON.stringify(raw.bundle));
+    assert.throws(() => encodeProofBundle(bundle), /safe-integer range/);
+    for (const c of raw.cert_chain as Record<string, unknown>[]) {
+      const cert = decodeDelegationCert(JSON.stringify(c));
+      assert.throws(() => encodeDelegationCert(cert), /safe-integer range/);
+    }
+  });
+}
 
 for (const { name, raw } of bundles) {
   test(`wire round-trip bundle: ${name}`, () => {

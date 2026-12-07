@@ -18,7 +18,7 @@ use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 
 use crate::canonical::{
-    encode_bytes_b64, encode_constraints, encode_hybrid_pub_key, encode_i32, encode_i64,
+    check_integer_domain, encode_bytes_b64, encode_constraints, encode_hybrid_pub_key, encode_i32, encode_i64,
     encode_str, encode_str_array,
 };
 use crate::resource_path::{validate_constraint_params, validate_resource_constraints};
@@ -230,7 +230,10 @@ fn now_unix() -> i64 {
 /// bytes are deterministic across issuers and cross-SDK.
 /// Keys in lex order: cert_id, constraints, expires_at, issued_at, issuer_id,
 /// issuer_pub_key, scope, subject_id, subject_pub_key, version.
-pub fn delegation_sign_bytes(cert: &DelegationCert) -> Vec<u8> {
+///
+/// Fails, as Go does, when a constraint bound or timestamp would be written
+/// as an integer beyond the safe-integer range (SPEC §6.2).
+pub fn delegation_sign_bytes(cert: &DelegationCert) -> Result<Vec<u8>, String> {
     let mut out = String::new();
     out.push('{');
     out.push_str("\"cert_id\":");  encode_str(&cert.cert_id, &mut out);
@@ -244,7 +247,8 @@ pub fn delegation_sign_bytes(cert: &DelegationCert) -> Vec<u8> {
     out.push_str(",\"subject_pub_key\":");  encode_hybrid_pub_key(&cert.subject_pub_key, &mut out);
     out.push_str(",\"version\":");     encode_i32(cert.version, &mut out);
     out.push('}');
-    out.into_bytes()
+    check_integer_domain(&out)?;
+    Ok(out.into_bytes())
 }
 
 /// Canonical bytes signed to produce ProofBundle.challenge_sig.
@@ -517,7 +521,9 @@ pub fn issue_delegation(
             ));
         }
     }
-    cert.signature = sign_both(&delegation_sign_bytes(cert), issuer_priv);
+    let data = delegation_sign_bytes(cert)
+        .map_err(|e| format!("serializing delegation for signing: {}", e))?;
+    cert.signature = sign_both(&data, issuer_priv);
     Ok(())
 }
 
@@ -526,8 +532,11 @@ pub fn verify_delegation_signature(cert: &DelegationCert) -> bool {
 }
 
 pub fn verify_delegation_signature_e(cert: &DelegationCert) -> Result<(), String> {
+    // A cert with no canonical bytes fails the signature check, as in Go.
+    let data = delegation_sign_bytes(cert)
+        .map_err(|e| format!("serializing delegation for verification: {}", e))?;
     verify_both(
-        &delegation_sign_bytes(cert),
+        &data,
         &cert.signature,
         &cert.issuer_pub_key,
     )
@@ -796,12 +805,13 @@ pub fn sign_transaction_receipt_party(
 /// 32-byte SHA-256 of the concatenated delegation_sign_bytes of each cert.
 /// Used as a stable chain identity inside SessionToken — a cert rotation
 /// changes chain_hash, invalidating every token issued against the old chain.
-pub fn chain_hash(chain: &[DelegationCert]) -> Vec<u8> {
+/// Fails, as Go's ChainHash does, when a cert has no canonical bytes.
+pub fn chain_hash(chain: &[DelegationCert]) -> Result<Vec<u8>, String> {
     let mut hasher = Sha256::new();
-    for cert in chain {
-        hasher.update(delegation_sign_bytes(cert));
+    for (i, cert) in chain.iter().enumerate() {
+        hasher.update(delegation_sign_bytes(cert).map_err(|e| format!("cert {}: {}", i, e))?);
     }
-    hasher.finalize().to_vec()
+    Ok(hasher.finalize().to_vec())
 }
 
 /// Canonical MAC-input bytes for a SessionToken. The MAC itself is excluded
@@ -856,7 +866,7 @@ pub fn issue_session_token(
         granted_scope: scope,
         issued_at,
         valid_until,
-        chain_hash: chain_hash(&bundle.delegations),
+        chain_hash: chain_hash(&bundle.delegations)?,
         mac: Vec::new(),
     };
     let signable = session_token_sign_bytes(&token);

@@ -41,6 +41,24 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   context must be reissued. Python's wire decoder now refuses the non-JSON
   literals `NaN` and `Infinity`, and a cert it cannot serialize fails the
   signature check instead of raising. Shared vectors pin the signed bytes.
+- **Cross-SDK agreement (v1):** canonical JSON may not carry an integer
+  beyond 2^53-1 (SPEC §6.2), and every SDK now enforces that for constraint
+  floats as Go already did. A whole-number bound from 2^53 up to 10^21 (for
+  example `max_amount` 1e16) is written as such an integer, so TypeScript,
+  Python and Rust signed a cert that Go refused; a cert spelling the bound
+  `1e+16` on the wire verified in those SDKs and failed `bad_signature` in
+  Go. Issuing such a cert now fails in every SDK, and verifying one fails
+  `bad_signature: cert N: serializing delegation for verification: canonical
+  JSON: integer ... outside the safe-integer range` everywhere. The same rule
+  covers the PolicyVerdict context hash, Python's big `int` values and
+  TypeScript's `bigint`. **API change:** in Rust, `delegation_sign_bytes`,
+  `chain_hash` and `canonical_json` now return `Result`; in C,
+  `ratify_delegation_sign_bytes_hex` and `ratify_canonical_json` return NULL
+  with an error and `ratify_chain_hash` returns `RATIFY_ERR_JSON` for such a
+  cert, and `ratify_delegation_issue` refuses an `expires_at` beyond the
+  range. **Compatibility:** a cert with such a bound, issued by TypeScript,
+  Python or Rust, no longer verifies anywhere; reissue it with a smaller
+  bound. A shared vector pins the verdict.
 - **Cross-SDK agreement (v1):** Rust and C now parse JSON numbers with correct rounding. A constraint value with 16 or 17
   significant digits could be read one binary step off, so a valid cert
   signed by another SDK failed `bad_signature` there. A shared vector pins

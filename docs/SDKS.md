@@ -18,11 +18,11 @@ All five reference SDKs are shipped and passing conformance. The C/C++ SDK is th
 
 | Language | Package | Location | Test status |
 |---|---|---|---|
-| **Go** | `github.com/identities-ai/ratify-protocol` | module root | ✅ 150/150 fixtures + unit tests |
-| **TypeScript / JavaScript** | `@identities-ai/ratify-protocol` | `sdks/typescript/` | ✅ 150/150 fixtures |
-| **Python** | `ratify-protocol` (PyPI) | `sdks/python/` | ✅ 150/150 fixtures |
-| **Rust** | `ratify-protocol` (crates.io) | `sdks/rust/` | ✅ 150/150 fixtures |
-| **C / C++ via C ABI** | `libratify_c` (GitHub Releases) | `sdks/c/` | ✅ 150/150 fixtures + API test suite |
+| **Go** | `github.com/identities-ai/ratify-protocol` | module root | ✅ 151/151 fixtures + unit tests |
+| **TypeScript / JavaScript** | `@identities-ai/ratify-protocol` | `sdks/typescript/` | ✅ 151/151 fixtures |
+| **Python** | `ratify-protocol` (PyPI) | `sdks/python/` | ✅ 151/151 fixtures |
+| **Rust** | `ratify-protocol` (crates.io) | `sdks/rust/` | ✅ 151/151 fixtures |
+| **C / C++ via C ABI** | `libratify_c` (GitHub Releases) | `sdks/c/` | ✅ 151/151 fixtures + API test suite |
 | Swift | — | planned (mobile wallet) | — |
 | Java / Kotlin | — | planned (Android / JVM) | — |
 
@@ -48,7 +48,7 @@ The C SDK wraps the Rust SDK via a stable C ABI (`cbindgen`-generated header). I
 
 **std requirement:** the C SDK wraps the Rust SDK, whose JSON wire codec (`serde_json`) requires Rust `std` and a heap. It therefore targets hosted platforms (embedded Linux on any architecture, macOS, Windows) and RTOS environments that supply a std shim (FreeRTOS via an `embedded-std` shim, Zephyr's std support). Bare-metal Cortex-M with no OS and no heap is out of scope for the C SDK: use the Rust SDK directly (`#[no_std]` + `alloc`) for that.
 
-**Conformance:** All 150 canonical fixtures pass through the C ABI across every fixture kind (verify, scope, revocation, revocation_push, key_rotation, session_token, transaction_receipt, witness_entry, ed25519_acceptance), plus the API test suite (44 tests), 33 advanced-surface tests, and 7 input-bound boundary tests. The C SDK proves conformance through this shared 150-fixture set; the cross-SDK byte-equivalence corpus (`testvectors/v1/cross_sdk_vectors.json`, checked hub-and-spoke against the Go reference) is consumed by Go, TypeScript, Python, and Rust, not by C.
+**Conformance:** All 151 canonical fixtures pass through the C ABI across every fixture kind (verify, scope, revocation, revocation_push, key_rotation, session_token, transaction_receipt, witness_entry, ed25519_acceptance), plus the API test suite (44 tests), 33 advanced-surface tests, and 7 input-bound boundary tests. The C SDK proves conformance through this shared 151-fixture set; the cross-SDK byte-equivalence corpus (`testvectors/v1/cross_sdk_vectors.json`, checked hub-and-spoke against the Go reference) is consumed by Go, TypeScript, Python, and Rust, not by C.
 
 **FFI languages:** any language that can link a C shared library (`libratify_c.so`) can use the C SDK as its Ratify integration — Swift (via bridging header), Zig, Lua, Julia, Ruby, Elixir, and others.
 
@@ -60,13 +60,13 @@ Five SDKs are now shipped. The next ports expand platform coverage.
 
 **Why:** iOS Secure Enclave is the best available civilian hardware for private-key custody. A mobile wallet and native iOS integrations need a Swift SDK that integrates with iOS Keychain for secure key storage.
 
-**Target:** SwiftPM. Crypto via Apple's CryptoKit (Ed25519) + an external ML-DSA-65 implementation (probably a Swift wrapper around liboqs or a Swift port). Must pass all 150 fixtures. Note: Swift can already link the C SDK via bridging header as an interim path.
+**Target:** SwiftPM. Crypto via Apple's CryptoKit (Ed25519) + an external ML-DSA-65 implementation (probably a Swift wrapper around liboqs or a Swift port). Must pass all 151 fixtures. Note: Swift can already link the C SDK via bridging header as an interim path.
 
 ### After Swift: Java / Kotlin
 
 **Why:** Android, JVM agent services, and enterprise middleware. A Kotlin-first SDK covers Android wallet work and Java backends without forcing those deployments through FFI.
 
-**Target:** Maven Central + Kotlin Multiplatform for mobile. Crypto via Bouncy Castle (Ed25519, plus ML-DSA support as of BC 1.78+) or a direct Java port. Must pass all 150 fixtures. Rationale is enterprise pull: Android wallet depends on Kotlin, and large JVM shops (Salesforce, Oracle, SAP, many banks) want a JVM SDK if they embed Ratify server-side.
+**Target:** Maven Central + Kotlin Multiplatform for mobile. Crypto via Bouncy Castle (Ed25519, plus ML-DSA support as of BC 1.78+) or a direct Java port. Must pass all 151 fixtures. Rationale is enterprise pull: Android wallet depends on Kotlin, and large JVM shops (Salesforce, Oracle, SAP, many banks) want a JVM SDK if they embed Ratify server-side.
 
 ## 4. The conformance contract
 
@@ -241,7 +241,7 @@ Interop is proven through a hub-and-spoke corpus, not an N×N grid.
 
 The Go reference implementation generates a byte-equivalence corpus (`testvectors/v1/cross_sdk_vectors.json`) covering the canonical hashing and signable-bytes constructions (`verifier_context_hash`, `bundle_hash`, `policy_verdict_sign_bytes`, `verification_receipt_sign_bytes`). The TypeScript, Python, and Rust SDKs each load that corpus and assert byte-identical output against the Go reference. Because all three match the same reference bytes, they are transitively byte-identical to Go and to one another, without maintaining a quadratic set of pairwise assertions.
 
-On top of the corpus, all five SDKs (Go, TypeScript, Python, Rust, and C) load the 150 canonical fixtures at `testvectors/v1/` and execute each fixture through the API appropriate to its kind, checking the expected result, which gives 150 × 5 fixture executions across the five SDKs. Of the 150, 101 exercise bundle verification; the rest exercise the scope, session-token, transaction-receipt, key-rotation, revocation, witness, and challenge-signature APIs. The C SDK proves conformance through those 150 fixtures; it does not consume the cross-SDK byte-equivalence corpus.
+On top of the corpus, all five SDKs (Go, TypeScript, Python, Rust, and C) load the 151 canonical fixtures at `testvectors/v1/` and execute each fixture through the API appropriate to its kind, checking the expected result, which gives 151 × 5 fixture executions across the five SDKs. Of the 151, 101 exercise bundle verification; the rest exercise the scope, session-token, transaction-receipt, key-rotation, revocation, witness, and challenge-signature APIs. The C SDK proves conformance through those 151 fixtures; it does not consume the cross-SDK byte-equivalence corpus.
 
 Any divergence from the Go reference bytes is canonical-serialization drift: a bug in the diverging implementation, not a spec ambiguity. The reference bytes are the spec in runnable form.
 

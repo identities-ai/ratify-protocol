@@ -565,7 +565,7 @@ RFC 8785 (JSON Canonicalization Scheme) with the byte-array convention and the U
 1. **Lex-sorted object keys** (byte order on UTF-8). Applies recursively — including the `ed25519` and `ml_dsa_65` fields inside `HybridPublicKey` / `HybridSignature`, which alphabetize correctly.
 2. **No whitespace** between tokens. No trailing newline.
 3. **UTF-8** throughout.
-4. **Shortest decimal integer representation.** No leading zeros, no exponent. JSON integer fields MUST lie within the IEEE-754 safe-integer range [-(2^53-1), 2^53-1], even where binary signable representations use 64-bit fields; a value outside that range does not survive a double-precision JSON parser. Strict wire decoders reject integers outside this range.
+4. **Shortest decimal integer representation.** No leading zeros, no exponent. JSON integer fields MUST lie within the IEEE-754 safe-integer range [-(2^53-1), 2^53-1], even where binary signable representations use 64-bit fields; a value outside that range does not survive a double-precision JSON parser. Strict wire decoders reject integers outside this range. The rule applies to every integer token in canonical output, including one produced by a float constraint value: a whole number from 2^53 up to (not including) 10^21 is written in RFC 8785 form as an integer token beyond the range (1e16 becomes `10000000000000000`), so such a value has no canonical form. Encoders MUST refuse to produce it, and a verifier that cannot build a cert's signable bytes for this reason MUST reject the cert with `bad_signature`, the same verdict as any other signature failure. Values of 10^21 and above are written with an exponent and are unaffected.
 5. **Byte arrays as base64-standard with padding** (`A-Za-z0-9+/=`). Project convention on top of RFC 8785.
 6. **No HTML escaping.** `<`, `>`, `&` pass through unmodified.
 7. **Minimum string escaping** per RFC 8259 (`\"`, `\\`, `\b`, `\f`, `\n`, `\r`, `\t`, and control chars below U+0020 as `\u00XX`).
@@ -1406,7 +1406,7 @@ The `AnchorResolver` provider interface (§17.8) is unrelated to this binding: i
 
 ## 14. Conformance
 
-An implementation MUST enforce the Ed25519 acceptance algorithm (§8.2.1) and signer-output rule (§8.1). An implementation is conformant if, for every fixture in `testvectors/v1/*.json` (150 fixtures as of v1.0.0-alpha.22, not counting the separate `cross_sdk_vectors.json` corpus: the 79 of the v1.0.0-alpha.21 conformance set plus `ed25519_acceptance.json`, `reject_ed25519_identity_r_cert.json`, `reject_ed25519_identity_agent_key.json`, the 46 `constraint_time_window_*.json` fixtures, and 22 numeric fixtures (`constraint_canonical_numbers.json` plus unusable or edge-case context for `max_amount`, `max_speed_mps`, `geo_circle`, `geo_bbox` and `geo_polygon`); alpha.15 had 63):
+An implementation MUST enforce the Ed25519 acceptance algorithm (§8.2.1) and signer-output rule (§8.1). An implementation is conformant if, for every fixture in `testvectors/v1/*.json` (151 fixtures as of v1.0.0-alpha.22, not counting the separate `cross_sdk_vectors.json` corpus: the 79 of the v1.0.0-alpha.21 conformance set plus `ed25519_acceptance.json`, `reject_ed25519_identity_r_cert.json`, `reject_ed25519_identity_agent_key.json`, the 46 `constraint_time_window_*.json` fixtures, and 23 numeric fixtures (`constraint_canonical_numbers.json`, a bound beyond the safe-integer range, and unusable or edge-case context for `max_amount`, `max_speed_mps`, `geo_circle`, `geo_bbox` and `geo_polygon`); alpha.15 had 63):
 
 - For `kind: "verify"` fixtures: the implementation's canonical-signing-bytes hex matches `expected.delegation_sign_bytes_hex` for every cert; the challenge-signing-bytes hex matches `expected.challenge_sign_bytes_hex`; and running `Verify()` produces a `VerifyResult` equivalent to `expected.verify_result` (with `granted_scope` compared as a set).
 - For `kind: "scope"` fixtures: `ExpandScopes(scope_input)` matches `expected.expanded_scopes`.
@@ -1588,7 +1588,7 @@ This separation lets the protocol stay neutral and portable while letting commer
 - A conformant SDK MUST expose all three provider hook points (`Revocation`, `Policy`, `Audit`) on its verify-options surface, with consistent naming across languages.
 - A conformant SDK MUST treat any unset hook as a no-op — verification with all hooks `nil` MUST produce the same `VerifyResult` as a verifier with no provider surface at all.
 - Provider invocations MUST NOT modify the `ProofBundle`. They are read-only over signed material. A bundle that re-serializes byte-identically before and after a `Verify` call (with or without providers) is REQUIRED for fixture determinism.
-- Provider implementations are NOT covered by the test-vector conformance suite. The 150 fixtures in `testvectors/v1/` exercise the deterministic core; provider behavior is an SDK-level concern verified by unit tests in each language.
+- Provider implementations are NOT covered by the test-vector conformance suite. The 151 fixtures in `testvectors/v1/` exercise the deterministic core; provider behavior is an SDK-level concern verified by unit tests in each language.
 
 ### 17.1 RevocationProvider
 

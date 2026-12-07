@@ -337,8 +337,14 @@ async function runVerifyFixture(fx: FixtureFile): Promise<void> {
 
   // Cross-check canonical signing bytes for every cert.
   for (let i = 0; i < chain.length; i++) {
-    const gotHex = hexEncode(delegationSignBytes(chain[i]!));
     const wantHex = fx.expected.delegation_sign_bytes_hex[i]!;
+    // An empty expected entry means the cert has no canonical bytes:
+    // building them must fail.
+    if (wantHex === "") {
+      assert.throws(() => delegationSignBytes(chain[i]!), `cert ${i}: sign bytes must fail`);
+      continue;
+    }
+    const gotHex = hexEncode(delegationSignBytes(chain[i]!));
     assert.equal(
       gotHex,
       wantHex,

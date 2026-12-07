@@ -442,7 +442,7 @@ emitted by proof-bundle verification through this SDK.
 
 ## Conformance
 
-The C SDK is validated against the same 150 canonical cross-language test
+The C SDK is validated against the same 151 canonical cross-language test
 vectors as the Go, TypeScript, Python, and Rust SDKs.
 
 ```bash
@@ -472,7 +472,7 @@ cargo test --test advanced
 # Protocol input bounds (max scopes, constraints, lengths, JSON nesting, bundle bytes; 7 tests)
 cargo test --test bounds
 
-# Conformance tests (150/150 fixtures)
+# Conformance tests (151/151 fixtures)
 cargo test --test conformance
 
 # Cross-architecture via QEMU (requires `cross`)

@@ -162,6 +162,12 @@ def _run_verify_fixture(fx: dict) -> None:
 
     # Canonical signing bytes per cert — must match Go byte-for-byte.
     for i, cert in enumerate(chain):
+        # An empty expected entry means the cert has no canonical bytes:
+        # building them must fail.
+        if expected_sign_bytes[i] == "":
+            with pytest.raises(ValueError):
+                delegation_sign_bytes(cert)
+            continue
         got_hex = hex_encode(delegation_sign_bytes(cert))
         assert got_hex == expected_sign_bytes[i], (
             f"cert {i} canonical sign bytes drift\n"

@@ -1174,18 +1174,19 @@ fn delegation_cert_to_json_bounds_integer_fields() {
         ratify_string_free(json);
         ratify_delegation_cert_free(cert);
 
-        // One above the bound: serialization refuses to emit the document.
+        // One above the bound: the signed bytes would carry an integer
+        // beyond the safe-integer range (SPEC §6.2), so issuance refuses, as
+        // Go does, and no cert is produced.
         let mut cert2 = std::ptr::null_mut();
         let s2 = ratify_delegation_issue(
             root, agent, cstr!("[\"meeting:attend\"]"), 1, MAX_SAFE + 1, &mut cert2, &mut err,
         );
-        assert_eq!(s2, RatifyStatus::RatifyOk, "issue itself only signs");
-        let mut err2 = std::ptr::null_mut();
-        let json2 = ratify_delegation_cert_to_json(cert2, &mut err2);
-        assert!(json2.is_null(), "out-of-domain expires_at must not serialize");
-        assert!(!err2.is_null(), "serialization failure must set err_out");
-        ratify_error_free(err2);
-        ratify_delegation_cert_free(cert2);
+        assert_ne!(s2, RatifyStatus::RatifyOk, "out-of-domain expires_at must not be signed");
+        assert!(cert2.is_null(), "no cert on failure");
+        assert!(!err.is_null(), "issuance failure must set err_out");
+        let msg = CStr::from_ptr(err).to_string_lossy().into_owned();
+        assert!(msg.contains("outside the safe-integer range"), "{msg}");
+        ratify_error_free(err);
 
         ratify_agent_free(agent);
         ratify_human_root_free(root);

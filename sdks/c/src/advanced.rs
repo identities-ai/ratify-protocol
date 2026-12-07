@@ -1148,6 +1148,8 @@ pub unsafe extern "C" fn ratify_transaction_receipt_free(handle: *mut RatifyTran
 /// Writes exactly 32 bytes to `out_32`. Used as `chain_hash` in SessionTokens
 /// to bind a session to a specific delegation chain — if any cert in the chain
 /// is replaced, the hash changes and the session token is invalidated.
+/// Returns `RATIFY_ERR_JSON` when a cert has no canonical bytes (an integer
+/// beyond the safe-integer range, SPEC §6.2).
 #[no_mangle]
 pub unsafe extern "C" fn ratify_chain_hash(
     bundle: *const RatifyProofBundle,
@@ -1155,7 +1157,7 @@ pub unsafe extern "C" fn ratify_chain_hash(
     err_out: *mut *mut c_char,
 ) -> RatifyStatus {
     if bundle.is_null() || out_32.is_null() { set_err(err_out, "bundle and out_32 must be non-null"); return RatifyStatus::RatifyErrNullPointer; }
-    let h = sdk_chain_hash(&(*bundle).0.delegations);
+    let h = match sdk_chain_hash(&(*bundle).0.delegations) { Ok(h) => h, Err(e) => { set_err(err_out, &e); return RatifyStatus::RatifyErrJson; } };
     if h.len() != 32 { set_err(err_out, "chain_hash: unexpected length"); return RatifyStatus::RatifyErrInternal; }
     slice::from_raw_parts_mut(out_32, 32).copy_from_slice(&h);
     RatifyStatus::RatifyOk
@@ -2053,7 +2055,10 @@ pub unsafe extern "C" fn ratify_delegation_sign_bytes_hex(
 ) -> *mut c_char {
     let s = match cstr_to_string(cert_json, "cert_json", err_out) { Some(s) => s, None => return std::ptr::null_mut() };
     let cert: DelegationCert = match serde_json::from_str(&s) { Ok(v) => v, Err(e) => { set_err(err_out, &e.to_string()); return std::ptr::null_mut(); } };
-    new_cstring(&hex_encode(&delegation_sign_bytes(&cert)))
+    match delegation_sign_bytes(&cert) {
+        Ok(b) => new_cstring(&hex_encode(&b)),
+        Err(e) => { set_err(err_out, &e); std::ptr::null_mut() }
+    }
 }
 
 /// Return the challenge signing bytes as a lowercase hex string.
@@ -2133,7 +2138,8 @@ pub unsafe extern "C" fn ratify_canonical_json(
 ) -> *mut c_char {
     let s = match cstr_to_string(json, "json", err_out) { Some(s) => s, None => return std::ptr::null_mut() };
     let value: serde_json::Value = match serde_json::from_str(&s) { Ok(v) => v, Err(e) => { set_err(err_out, &e.to_string()); return std::ptr::null_mut(); } };
-    match String::from_utf8(canonical_json(&value)) {
+    let bytes = match canonical_json(&value) { Ok(b) => b, Err(e) => { set_err(err_out, &e); return std::ptr::null_mut(); } };
+    match String::from_utf8(bytes) {
         Ok(text) => new_cstring(&text),
         Err(e) => { set_err(err_out, &e.to_string()); std::ptr::null_mut() }
     }

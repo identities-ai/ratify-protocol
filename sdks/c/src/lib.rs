@@ -427,10 +427,13 @@ pub(crate) fn wire_from_str<T: serde::de::DeserializeOwned>(s: &str) -> Result<T
 }
 
 /// Serialize v1 wire JSON as Go's encoders do: never emit an integer beyond
-/// the safe-integer range (SPEC §6.2).
+/// the safe-integer range (SPEC §6.2). Serde writes a float of 1e16 with an
+/// exponent, where Go writes (and so refuses) an integer token, so the check
+/// runs on the canonical form of the output, not on serde's text.
 pub(crate) fn wire_to_string<T: serde::Serialize>(v: &T) -> Result<String, serde_json::Error> {
     let out = serde_json::to_string(v)?;
-    ratify_protocol::canonical::check_integer_domain(&out)
+    let value: serde_json::Value = serde_json::from_str(&out)?;
+    ratify_protocol::canonical::canonical_json(&value)
         .map_err(<serde_json::Error as serde::ser::Error>::custom)?;
     Ok(out)
 }
@@ -1645,4 +1648,17 @@ pub extern "C" fn ratify_expires_at_is_no_expiry(expires_at_unix: i64) -> bool {
         || false,
         move || expires_at_unix == ratify_protocol::NO_EXPIRY_SENTINEL,
     )
+}
+
+#[cfg(test)]
+mod wire_integer_domain_tests {
+    /// Serde writes a float of 1e16 as `1e16`, which a plain token scan would
+    /// pass; Go writes and refuses `10000000000000000` (SPEC §6.2).
+    #[test]
+    fn wire_to_string_refuses_what_go_refuses() {
+        let refused = super::wire_to_string(&serde_json::json!({ "max_amount": 1e16 })).unwrap_err();
+        assert!(refused.to_string().contains("integer 10000000000000000 outside the safe-integer range"), "{refused}");
+        assert!(super::wire_to_string(&serde_json::json!({ "max_amount": 1e21, "n": 9007199254740991i64 })).is_ok());
+        assert!(super::wire_to_string(&serde_json::json!({ "n": 9007199254740992i64 })).is_err());
+    }
 }

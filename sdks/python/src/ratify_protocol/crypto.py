@@ -777,6 +777,14 @@ def bundle_hash(bundle: ProofBundle) -> bytes:
     the same logical bundle. Verified against
     ``testvectors/v1/cross_sdk_vectors.json``.
     """
+    try:
+        data = canonical_json(_bundle_hash_signable(bundle))
+    except ValueError as e:
+        raise ValueError(f"canonicalizing bundle for hash: {e}") from e
+    return sha256(data).digest()
+
+
+def _bundle_hash_signable(bundle: ProofBundle) -> dict:
     delegations = []
     for d in bundle.delegations:
         delegations.append({
@@ -816,13 +824,9 @@ def bundle_hash(bundle: ProofBundle) -> bytes:
         "delegations": delegations,
         "session_context": bundle.session_context or b"",
         "stream_id": bundle.stream_id or b"",
-        "stream_seq": bundle.stream_seq or 0,
+        "stream_seq": canonical_int(bundle.stream_seq or 0),
     }
-    try:
-        data = canonical_json(signable)
-    except ValueError as e:
-        raise ValueError(f"canonicalizing bundle for hash: {e}") from e
-    return sha256(data).digest()
+    return signable
 
 
 def verification_receipt_sign_bytes(r: VerificationReceipt) -> bytes:

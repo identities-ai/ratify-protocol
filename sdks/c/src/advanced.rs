@@ -3798,7 +3798,7 @@ pub unsafe extern "C" fn ratify_canonical_json(
             Some(s) => s,
             None => return std::ptr::null_mut(),
         };
-        let value: serde_json::Value = match crate::wire_from_str(&s) {
+        let value: serde_json::Value = match serde_json::from_str(&s) {
             Ok(v) => v,
             Err(e) => {
                 set_err(err_out, &e.to_string());

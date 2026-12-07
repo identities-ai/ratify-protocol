@@ -108,3 +108,20 @@ test("chain hash names the cert that has no canonical form, as Go does", () => {
     { message: "cert 0: canonical JSON: integer 10000000000000000 outside the safe-integer range [-(2^53-1), 2^53-1]" },
   );
 });
+
+import { bundleHash } from "../src/receipts.js";
+
+test("bundle hash checks integer fields inside Go's wrapper", () => {
+  const bundle = decodeProofBundle(toWireText(fixture("happy_path_depth_1.json").bundle));
+  bundle.challenge_at = 2 ** 53;
+  assert.throws(() => bundleHash(bundle), {
+    message: "canonicalizing bundle for hash: canonical JSON: integer 9007199254740992 outside the safe-integer range [-(2^53-1), 2^53-1]",
+  });
+  bundle.challenge_at = 0;
+  for (const bad of [1.5, 1e21]) {
+    bundle.stream_seq = bad;
+    assert.throws(() => bundleHash(bundle), /^Error: canonicalizing bundle for hash: canonical JSON: /);
+  }
+  bundle.stream_seq = 2 ** 53 - 1;
+  assert.equal(bundleHash(bundle).length, 32);
+});

@@ -88,7 +88,7 @@ def _f64(name: str, x: Any) -> float:
 def _point(pt: Any) -> list:
     """A polygon vertex as two binary64 values; anything else has no
     canonical form and raises ValueError like _f64."""
-    if not isinstance(pt, (list, tuple)):
+    if not isinstance(pt, (list, tuple)) or len(pt) != 2:
         raise ValueError("canonical JSON: constraint points must be number pairs")
     return [_f64("points", a) for a in pt]
 
@@ -228,6 +228,8 @@ class Constraint:
             out["lon"] = _f64("lon", self.lon)
             out["radius_m"] = _f64("radius_m", self.radius_m)
         elif self.type == "geo_polygon":
+            if not isinstance(self.points, (list, tuple)):
+                raise ValueError("canonical JSON: constraint points must be a list of number pairs")
             out["points"] = [_point(pt) for pt in self.points]
         elif self.type == "geo_bbox":
             out["max_lat"] = _f64("max_lat", self.max_lat)

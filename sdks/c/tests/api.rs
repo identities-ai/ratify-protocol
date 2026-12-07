@@ -1420,6 +1420,21 @@ fn canonical_entry_points_refuse_integers_beyond_safe_range() {
         assert!(!err.is_null());
         ratify_error_free(err);
 
+        // The same bound spelled as an integer token is refused on the wire,
+        // as Go's wire check does, before any signing bytes are built.
+        let spelled = CString::new(
+            serde_json::to_string(&fixture["cert_chain"][0]).unwrap().replace("1e+16", "10000000000000000"),
+        )
+        .unwrap();
+        let mut err = std::ptr::null_mut();
+        assert!(ratify_delegation_sign_bytes_hex(spelled.as_ptr(), &mut err).is_null());
+        let msg = CStr::from_ptr(err).to_string_lossy().into_owned();
+        ratify_error_free(err);
+        assert!(
+            msg.contains("wire: integer 10000000000000000 outside the safe-integer range"),
+            "{msg}"
+        );
+
         let mut err = std::ptr::null_mut();
         let ok = ratify_canonical_json(cstr!("{\"n\":9007199254740991,\"m\":1e21}"), &mut err);
         assert!(!ok.is_null());

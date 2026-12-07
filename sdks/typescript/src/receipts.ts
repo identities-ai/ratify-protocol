@@ -16,7 +16,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { hmac } from "@noble/hashes/hmac.js";
 
-import { canonicalJSON } from "./canonical.js";
+import { canonicalJSON, canonicalInt } from "./canonical.js";
 import { canonicalConstraintDict, signBoth, verifyBoth } from "./crypto.js";
 import type {
   HybridPrivateKey,
@@ -47,21 +47,21 @@ export function bundleHash(bundle: ProofBundle): Uint8Array {
   const delegations = bundle.delegations.map((d) => ({
     cert_id: d.cert_id,
     constraints: (d.constraints ?? []).map(canonicalConstraintDict),
-    expires_at: d.expires_at,
-    issued_at: d.issued_at,
+    expires_at: canonicalInt(d.expires_at),
+    issued_at: canonicalInt(d.issued_at),
     issuer_id: d.issuer_id,
     issuer_pub_key: d.issuer_pub_key,
     scope: d.scope,
     signature: d.signature,
     subject_id: d.subject_id,
     subject_pub_key: d.subject_pub_key,
-    version: d.version,
+    version: canonicalInt(d.version),
   }));
   const signable = {
     agent_id: bundle.agent_id,
     agent_pub_key: bundle.agent_pub_key,
     challenge: bundle.challenge,
-    challenge_at: bundle.challenge_at,
+    challenge_at: canonicalInt(bundle.challenge_at),
     challenge_sig: bundle.challenge_sig,
     delegations,
     session_context: bundle.session_context ?? new Uint8Array(0),
@@ -81,10 +81,10 @@ function verificationReceiptSignBytes(r: VerificationReceipt): Uint8Array {
     bundle_hash: r.bundle_hash,
     decision: r.decision,
     prev_hash: r.prev_hash,
-    verified_at: r.verified_at,
+    verified_at: canonicalInt(r.verified_at),
     verifier_id: r.verifier_id,
     verifier_pub: r.verifier_pub,
-    version: r.version,
+    version: canonicalInt(r.version),
   };
   if (r.agent_id) signable.agent_id = r.agent_id;
   if (r.error_reason) signable.error_reason = r.error_reason;
@@ -229,11 +229,11 @@ function policyVerdictSignBytes(v: PolicyVerdict): Uint8Array {
     agent_id: v.agent_id,
     allow: v.allow,
     context_hash: v.context_hash,
-    issued_at: v.issued_at,
+    issued_at: canonicalInt(v.issued_at),
     scope: v.scope,
-    valid_until: v.valid_until,
+    valid_until: canonicalInt(v.valid_until),
     verdict_id: v.verdict_id,
-    version: v.version,
+    version: canonicalInt(v.version),
   };
   return canonicalJSON(signable);
 }

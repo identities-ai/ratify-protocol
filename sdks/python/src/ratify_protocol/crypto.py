@@ -33,7 +33,7 @@ from cryptography.hazmat.primitives.asymmetric import ed25519
 from pqcrypto.sign import ml_dsa_65
 
 from . import _ed25519_strict
-from .canonical import canonical_json, hex_encode, to_binary64
+from .canonical import canonical_int, canonical_json, hex_encode, to_binary64
 from .resource_path import (
     is_canonical_constraint_type,
     validate_params_value,
@@ -219,14 +219,14 @@ def delegation_sign_bytes(cert: DelegationCert) -> bytes:
     signable = {
         "cert_id": cert.cert_id,
         "constraints": [c.to_canonical_dict() for c in constraints],
-        "expires_at": cert.expires_at,
-        "issued_at": cert.issued_at,
+        "expires_at": canonical_int(cert.expires_at),
+        "issued_at": canonical_int(cert.issued_at),
         "issuer_id": cert.issuer_id,
         "issuer_pub_key": cert.issuer_pub_key,
         "scope": cert.scope,
         "subject_id": cert.subject_id,
         "subject_pub_key": cert.subject_pub_key,
-        "version": cert.version,
+        "version": canonical_int(cert.version),
     }
     return canonical_json(signable)
 
@@ -261,7 +261,7 @@ def revocation_sign_bytes(lst: RevocationList) -> bytes:
     signable = {
         "issuer_id": lst.issuer_id,
         "revoked_certs": lst.revoked_certs,
-        "updated_at": lst.updated_at,
+        "updated_at": canonical_int(lst.updated_at),
     }
     return canonical_json(signable)
 
@@ -274,8 +274,8 @@ def key_rotation_sign_bytes(stmt: KeyRotationStatement) -> bytes:
         "old_id": stmt.old_id,
         "old_pub_key": stmt.old_pub_key,
         "reason": stmt.reason,
-        "rotated_at": stmt.rotated_at,
-        "version": stmt.version,
+        "rotated_at": canonical_int(stmt.rotated_at),
+        "version": canonical_int(stmt.version),
     }
     return canonical_json(signable)
 
@@ -524,8 +524,8 @@ def revocation_push_sign_bytes(push: RevocationPush) -> bytes:
     signable = {
         "entries": push.entries or [],
         "issuer_id": push.issuer_id,
-        "pushed_at": push.pushed_at,
-        "seq_no": push.seq_no,
+        "pushed_at": canonical_int(push.pushed_at),
+        "seq_no": canonical_int(push.seq_no),
     }
     return canonical_json(signable)
 
@@ -545,7 +545,7 @@ def witness_entry_sign_bytes(entry: WitnessEntry) -> bytes:
     signable = {
         "entry_data": entry.entry_data,
         "prev_hash": entry.prev_hash,
-        "timestamp": entry.timestamp,
+        "timestamp": canonical_int(entry.timestamp),
         "witness_id": entry.witness_id,
     }
     return canonical_json(signable)
@@ -629,12 +629,12 @@ def transaction_receipt_sign_bytes(receipt: TransactionReceipt) -> bytes:
         for p in parties_sorted
     ]
     signable = {
-        "created_at": receipt.created_at,
+        "created_at": canonical_int(receipt.created_at),
         "parties": parties_signable,
         "terms_canonical_json": receipt.terms_canonical_json,
         "terms_schema_uri": receipt.terms_schema_uri,
         "transaction_id": receipt.transaction_id,
-        "version": receipt.version,
+        "version": canonical_int(receipt.version),
     }
     return canonical_json(signable)
 
@@ -661,8 +661,11 @@ def chain_hash(chain: list[DelegationCert]) -> bytes:
     changes chain_hash, invalidating every token issued against the old chain.
     """
     h = sha256()
-    for cert in chain:
-        h.update(delegation_sign_bytes(cert))
+    for i, cert in enumerate(chain):
+        try:
+            h.update(delegation_sign_bytes(cert))
+        except ValueError as e:
+            raise ValueError(f"cert {i}: {e}") from e
     return h.digest()
 
 
@@ -675,10 +678,10 @@ def session_token_sign_bytes(token: SessionToken) -> bytes:
         "chain_hash": token.chain_hash,
         "granted_scope": sorted(token.granted_scope),
         "human_id": token.human_id,
-        "issued_at": token.issued_at,
+        "issued_at": canonical_int(token.issued_at),
         "session_id": token.session_id,
-        "valid_until": token.valid_until,
-        "version": token.version,
+        "valid_until": canonical_int(token.valid_until),
+        "version": canonical_int(token.version),
     }
     return canonical_json(signable)
 
@@ -777,8 +780,8 @@ def bundle_hash(bundle: ProofBundle) -> bytes:
         delegations.append({
             "cert_id": d.cert_id,
             "constraints": [c.to_canonical_dict() for c in (d.constraints or [])],
-            "expires_at": d.expires_at,
-            "issued_at": d.issued_at,
+            "expires_at": canonical_int(d.expires_at),
+            "issued_at": canonical_int(d.issued_at),
             "issuer_id": d.issuer_id,
             "issuer_pub_key": {
                 "ed25519": d.issuer_pub_key.ed25519,
@@ -794,7 +797,7 @@ def bundle_hash(bundle: ProofBundle) -> bytes:
                 "ed25519": d.subject_pub_key.ed25519,
                 "ml_dsa_65": d.subject_pub_key.ml_dsa_65,
             },
-            "version": d.version,
+            "version": canonical_int(d.version),
         })
     signable = {
         "agent_id": bundle.agent_id,
@@ -803,7 +806,7 @@ def bundle_hash(bundle: ProofBundle) -> bytes:
             "ml_dsa_65": bundle.agent_pub_key.ml_dsa_65,
         },
         "challenge": bundle.challenge or b"",
-        "challenge_at": bundle.challenge_at,
+        "challenge_at": canonical_int(bundle.challenge_at),
         "challenge_sig": {
             "ed25519": bundle.challenge_sig.ed25519,
             "ml_dsa_65": bundle.challenge_sig.ml_dsa_65,
@@ -827,13 +830,13 @@ def verification_receipt_sign_bytes(r: VerificationReceipt) -> bytes:
         "bundle_hash": r.bundle_hash,
         "decision": r.decision,
         "prev_hash": r.prev_hash,
-        "verified_at": r.verified_at,
+        "verified_at": canonical_int(r.verified_at),
         "verifier_id": r.verifier_id,
         "verifier_pub": {
             "ed25519": r.verifier_pub.ed25519,
             "ml_dsa_65": r.verifier_pub.ml_dsa_65,
         },
-        "version": r.version,
+        "version": canonical_int(r.version),
     }
     if r.agent_id:
         signable["agent_id"] = r.agent_id
@@ -955,11 +958,11 @@ def policy_verdict_sign_bytes(v: PolicyVerdict) -> bytes:
         "agent_id": v.agent_id,
         "allow": v.allow,
         "context_hash": v.context_hash,
-        "issued_at": v.issued_at,
+        "issued_at": canonical_int(v.issued_at),
         "scope": v.scope,
-        "valid_until": v.valid_until,
+        "valid_until": canonical_int(v.valid_until),
         "verdict_id": v.verdict_id,
-        "version": v.version,
+        "version": canonical_int(v.version),
     }
     return canonical_json(signable)
 

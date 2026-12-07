@@ -267,3 +267,20 @@ def hex_encode(data: bytes) -> str:
 def hex_decode(s: str) -> bytes:
     """Lower- or upper-case hex."""
     return bytes.fromhex(s)
+
+
+def canonical_int(v: Any) -> Any:
+    """An integer field of a signed object (a Go int64 field). A float field
+    may carry 1e21, written 1e+21, but an integer field has no such form,
+    and a fraction is no integer at all, so both raise ValueError (SPEC
+    6.2). Python ints pass through; canonical_json checks their range."""
+    if isinstance(v, int) and not isinstance(v, bool):
+        return v
+    if isinstance(v, float) and math.isfinite(v) and v.is_integer():
+        if abs(v) <= _MAX_SAFE_INTEGER:
+            return v
+        raise ValueError(
+            f"canonical JSON: integer {canonical_json(v).decode()} outside the "
+            "safe-integer range [-(2^53-1), 2^53-1]"
+        )
+    raise ValueError(f"canonical JSON: expected an integer, got {v!r}")

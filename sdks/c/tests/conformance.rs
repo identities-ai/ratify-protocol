@@ -759,9 +759,9 @@ unsafe fn run_key_rotation_fixture(fixture: &Fixture, failures: &mut Vec<String>
 
     let got_ok = matches!(vs, RatifyStatus::RatifyOk);
     let want_ok = fixture.expected.key_rotation_verify_ok.unwrap_or(false);
-    if got_ok != want_ok {
+    if got_ok != want_ok || ve_str != fixture.expected.key_rotation_error_reason {
         failures.push(format!(
-            "[{}] key_rotation verify: got ok={got_ok} (err={ve_str}), want ok={want_ok} ({})",
+            "[{}] key_rotation verify: got ok={got_ok} (err={ve_str:?}), want ok={want_ok} ({:?})",
             fixture.name, fixture.expected.key_rotation_error_reason
         ));
         return false;

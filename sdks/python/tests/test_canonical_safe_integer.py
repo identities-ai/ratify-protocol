@@ -118,3 +118,59 @@ def test_wire_refuses_an_out_of_range_integer_spelling_as_go_does() -> None:
     decode_delegation_cert(json.dumps(raw))  # 1e+16 decodes
     with pytest.raises(ValueError, match="^wire: integer 10000000000000000 outside the safe-integer range"):
         decode_delegation_cert(json.dumps(raw).replace("1e+16", "10000000000000000"))
+
+
+# ----- integer fields, altitude omission, malformed input, chain hash -----
+
+from ratify_protocol.crypto import (
+    chain_hash,
+    delegation_sign_bytes,
+    issue_policy_verdict,
+    session_token_sign_bytes,
+    verify_delegation_signature_e,
+)
+
+
+def test_integer_fields_refuse_1e21_and_fractions_but_float_fields_carry_it() -> None:
+    token = decode_session_token(json.dumps(_fixture("session_token_valid.json")["session_token"]["token"]))
+    token.valid_until = 1e21
+    with pytest.raises(ValueError, match=r"^canonical JSON: integer 1e\+21 outside the safe-integer range"):
+        session_token_sign_bytes(token)
+    token.valid_until = 1.5
+    with pytest.raises(ValueError, match="expected an integer"):
+        session_token_sign_bytes(token)
+    with pytest.raises(ValueError, match=r"integer 1e\+21 outside"):
+        issue_policy_verdict("v", "a", "s", True, bytes(32), 0, 1e21, bytes([1]) * 32)
+
+    cert = decode_delegation_cert(json.dumps(_fixture("happy_path_depth_1.json")["cert_chain"][0]))
+    cert.constraints = [Constraint(type="max_amount", max_amount=1e21, currency="USD")]
+    assert b'"max_amount":1e+21,' in delegation_sign_bytes(cert)
+    cert.expires_at = 1e21
+    with pytest.raises(ValueError, match=r"integer 1e\+21 outside"):
+        delegation_sign_bytes(cert)
+
+
+def _bbox(min_alt: object) -> Constraint:
+    return Constraint(type="geo_bbox", min_lat=0, max_lat=1, min_lon=0, max_lon=1, min_alt_m=min_alt, max_alt_m=0)
+
+
+def test_altitude_omission_decided_on_binary64_values_as_go_does() -> None:
+    texts = {canonical_json(_bbox(v).to_canonical_dict()) for v in (0.0, Decimal("1e-1000"), Fraction(1, 10**1000))}
+    assert texts == {b'{"max_lat":1,"max_lon":1,"min_lat":0,"min_lon":0,"type":"geo_bbox"}'}
+
+
+def test_malformed_constraint_fails_verification_without_raising() -> None:
+    raw = _fixture("happy_path_depth_1.json")["cert_chain"][0]
+    for bad in (_bbox(Decimal("sNaN")), Constraint(type="geo_polygon", points=[None])):
+        cert = decode_delegation_cert(json.dumps(raw))
+        cert.constraints = [bad]
+        err = verify_delegation_signature_e(cert)
+        assert err is not None and err.startswith("serializing delegation for verification: canonical JSON: ")
+
+
+def test_chain_hash_names_the_cert_as_go_does() -> None:
+    raw = _fixture("constraint_max_amount_beyond_safe_integer_rejected.json")
+    chain = [decode_delegation_cert(json.dumps(c)) for c in raw["cert_chain"]]
+    with pytest.raises(ValueError) as e:
+        chain_hash(chain)
+    assert str(e.value) == "cert 0: " + GO_MESSAGE

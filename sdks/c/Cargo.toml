@@ -32,6 +32,7 @@ custom-entropy = ["getrandom/custom"]
 
 [dependencies]
 ratify-protocol = { path = "../rust", version = "1.0.0-alpha.21" }
+serde = "1"
 serde_json = { version = "1", features = ["float_roundtrip"] }
 getrandom = { version = "0.2", features = [] }
 

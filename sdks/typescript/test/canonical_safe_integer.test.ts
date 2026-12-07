@@ -77,3 +77,34 @@ test("session token MAC check fails closed for an out-of-range field", () => {
   const err = verifySessionTokenE(token, new Uint8Array(32).fill(1), 0);
   assert.match(err ?? "", /^serializing session token for MAC check: canonical JSON: integer 9007199254740992 outside/);
 });
+
+// An integer field (a Go int64) has no 1e+21 form, though a float field does.
+import { chainHash, decodeDelegationCert, delegationSignBytes, issuePolicyVerdict, sessionTokenSignBytes } from "../src/index.js";
+
+test("integer fields refuse 1e21 and fractions; float fields still carry 1e21", () => {
+  const fx = fixture("session_token_valid.json");
+  const token = decodeSessionToken(JSON.stringify(fx.session_token.token));
+  token.valid_until = 1e21;
+  assert.throws(() => sessionTokenSignBytes(token), /^Error: canonical JSON: integer 1e\+21 outside the safe-integer range/);
+  token.valid_until = 1.5;
+  assert.throws(() => sessionTokenSignBytes(token), /canonical JSON: expected an integer, got 1.5/);
+  assert.throws(
+    () => issuePolicyVerdict("v", "a", "s", true, new Uint8Array(32), 0, 1e21, new Uint8Array(32).fill(1)),
+    /integer 1e\+21 outside the safe-integer range/,
+  );
+
+  const cert = decodeDelegationCert(toWireText(fixture("happy_path_depth_1.json").cert_chain[0]));
+  cert.constraints = [{ type: "max_amount", max_amount: 1e21, currency: "USD" }];
+  assert.match(new TextDecoder().decode(delegationSignBytes(cert)), /"max_amount":1e\+21,/);
+  cert.expires_at = 1e21;
+  assert.throws(() => delegationSignBytes(cert), /integer 1e\+21 outside/);
+});
+
+test("chain hash names the cert that has no canonical form, as Go does", () => {
+  const raw = fixture("constraint_max_amount_beyond_safe_integer_rejected.json");
+  const chain = raw.cert_chain.map((c: unknown) => decodeDelegationCert(toWireText(c)));
+  assert.throws(
+    () => chainHash(chain),
+    { message: "cert 0: canonical JSON: integer 10000000000000000 outside the safe-integer range [-(2^53-1), 2^53-1]" },
+  );
+});

@@ -47,6 +47,19 @@ function encodeNumber(n: number): string {
 
 const MAX_SAFE_BIG = BigInt(Number.MAX_SAFE_INTEGER);
 
+/**
+ * An integer field of a signed object (a Go int64 field). A float field may
+ * carry 1e21, written 1e+21, but an integer field has no such form, and a
+ * fraction is no integer at all, so both are refused here (SPEC §6.2).
+ */
+export function canonicalInt<T>(v: T): T {
+  if (typeof v === "bigint" || (typeof v === "number" && Number.isSafeInteger(v))) return v;
+  if (typeof v === "number" && Number.isInteger(v)) {
+    throw new Error(`canonical JSON: integer ${v} outside the safe-integer range [-(2^53-1), 2^53-1]`);
+  }
+  throw new Error(`canonical JSON: expected an integer, got ${String(v)}`);
+}
+
 function encodeInteger(s: string, outOfRange: boolean): string {
   if (outOfRange) {
     throw new Error(`canonical JSON: integer ${s} outside the safe-integer range [-(2^53-1), 2^53-1]`);

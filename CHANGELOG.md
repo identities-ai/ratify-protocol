@@ -55,8 +55,13 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   and verification receipts, policy verdicts, the bundle and chain hashes
   and the context hash), and each verify path fails closed with Go's
   message instead of throwing; a context amount of 1e16 with a cached
-  PolicyVerdict returns `policy_error`. TypeScript and Python wire decoders
-  now refuse an out-of-range integer token in any field, as Go does.
+  PolicyVerdict returns `policy_error`. Every SDK's wire decoder now
+  refuses an out-of-range integer token in any field, as Go does, including
+  a float field spelled `10000000000000000` (Rust adds
+  `check_wire_integer_domain`), and the Rust and C verification receipt
+  codecs refuse such a `verified_at` in both directions. TypeScript and
+  Python signers refuse a fraction, or a value of 1e21 or more, in an
+  integer field such as `expires_at`, since Go's int64 has no such value.
   Python reads float constraint fields as binary64, so `100`,
   `Decimal("100")` and `100.0` sign the same bytes, and `10**21` signs as
   `1e+21`. **API change:** in Rust, `delegation_sign_bytes`, `chain_hash`,

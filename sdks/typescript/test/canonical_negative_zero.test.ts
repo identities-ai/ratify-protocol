@@ -57,3 +57,9 @@ test("max_rate refuses NaN, infinity and non-numbers with one message", async ()
   const neg = await evaluateConstraints(cert, { invocations_in_window: () => -1.5 }, 0);
   assert.equal(neg, "constraint[0] (max_rate): constraint_unverifiable: rate counter returned negative count -1.5");
 });
+
+test("context hash refuses non-numbers and non-finite values", () => {
+  for (const bad of ["12.5", true, NaN, Infinity]) {
+    assert.throws(() => verifierContextHash({ current_speed_mps: bad as number }), /must be a finite number/, String(bad));
+  }
+});

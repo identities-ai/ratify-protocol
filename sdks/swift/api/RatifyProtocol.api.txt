@@ -149,8 +149,8 @@ ConstraintContext.extensionCounts [Var] -> [Swift.String : Swift.Int64]
 ConstraintContext.extensionValues [Var] -> [Swift.String : Swift.String]
 ConstraintContext.hasAmount [Var] -> Swift.Bool
 ConstraintContext.hasResource [Var] -> Swift.Bool
-ConstraintContext.init(requestedAmountMicros:requestedCurrency:hasAmount:requestedResourceId:requestedPath:hasResource:extensionCounts:extensionValues:) [Constructor] -> RatifyProtocol.ConstraintContext, Swift.Int64, Swift.String, Swift.Bool, Swift.String, Swift.String, Swift.Bool, [Swift.String : Swift.Int64], [Swift.String : Swift.String]
-ConstraintContext.requestedAmountMicros [Var] -> Swift.Int64
+ConstraintContext.init(requestedAmountMicros:requestedCurrency:hasAmount:requestedResourceId:requestedPath:hasResource:extensionCounts:extensionValues:) [Constructor] -> RatifyProtocol.ConstraintContext, Swift.Int64?, Swift.String, Swift.Bool, Swift.String, Swift.String, Swift.Bool, [Swift.String : Swift.Int64], [Swift.String : Swift.String]
+ConstraintContext.requestedAmountMicros [Var] -> Swift.Int64?
 ConstraintContext.requestedCurrency [Var] -> Swift.String
 ConstraintContext.requestedPath [Var] -> Swift.String
 ConstraintContext.requestedResourceId [Var] -> Swift.String

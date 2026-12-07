@@ -68,7 +68,11 @@ export function bundleHash(bundle: ProofBundle): Uint8Array {
     stream_id: bundle.stream_id ?? new Uint8Array(0),
     stream_seq: bundle.stream_seq ?? 0,
   };
-  return sha256(canonicalJSON(signable));
+  try {
+    return sha256(canonicalJSON(signable));
+  } catch (e) {
+    throw new Error(`canonicalizing bundle for hash: ${e instanceof Error ? e.message : String(e)}`);
+  }
 }
 
 function verificationReceiptSignBytes(r: VerificationReceipt): Uint8Array {
@@ -148,8 +152,14 @@ export async function verifyVerificationReceipt(
   if (r.prev_hash.length !== 32) {
     return `prev_hash must be 32 bytes, got ${r.prev_hash.length}`;
   }
+  let data: Uint8Array;
+  try {
+    data = verificationReceiptSignBytes(r);
+  } catch (e) {
+    return `serializing receipt for verification: ${e instanceof Error ? e.message : String(e)}`;
+  }
   return verifyBoth(
-    verificationReceiptSignBytes(r),
+    data,
     r.signature,
     r.verifier_pub,
   );
@@ -205,7 +215,13 @@ export function verifierContextHash(ctx: VerifierContext): Uint8Array {
     requested_amount: hasAmount ? ctx.requested_amount! : 0,
     requested_currency: hasAmount ? (ctx.requested_currency ?? "") : "",
   };
-  return sha256(canonicalJSON(signable));
+  let data: Uint8Array;
+  try {
+    data = canonicalJSON(signable);
+  } catch (e) {
+    throw new Error(`canonicalizing verifier context: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  return sha256(data);
 }
 
 function policyVerdictSignBytes(v: PolicyVerdict): Uint8Array {
@@ -290,7 +306,13 @@ export function verifyPolicyVerdict(
   if (v.mac.length !== 32) {
     return `mac must be 32 bytes, got ${v.mac.length}`;
   }
-  const want = hmac(sha256, policySecret, policyVerdictSignBytes(v));
+  let signable: Uint8Array;
+  try {
+    signable = policyVerdictSignBytes(v);
+  } catch (e) {
+    return `serializing policy verdict for MAC check: ${e instanceof Error ? e.message : String(e)}`;
+  }
+  const want = hmac(sha256, policySecret, signable);
   if (!constantTimeEqual(want, v.mac)) return "policy_verdict MAC invalid";
   if (now < v.issued_at) return "policy_verdict not yet valid";
   if (now > v.valid_until) return "policy_verdict expired";

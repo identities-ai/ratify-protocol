@@ -151,7 +151,17 @@ def _encode(v: Any) -> str:
     if v is False:
         return "false"
     if isinstance(v, int) and not isinstance(v, bool):
-        return _check_safe_integer(str(v))
+        if abs(v) > _MAX_SAFE_INTEGER:
+            # str() itself refuses ints past Python's digit limit; report
+            # those through the same canonical error.
+            try:
+                token = str(v)
+            except ValueError:
+                token = "with more digits than Python converts to text"
+            raise ValueError(
+                f"canonical JSON: integer {token} outside the safe-integer range [-(2^53-1), 2^53-1]"
+            )
+        return str(v)
     if isinstance(v, float):
         return _check_safe_integer(_encode_float(v))
     if isinstance(v, str):

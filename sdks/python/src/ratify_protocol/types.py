@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Callable, Literal, Optional, Protocol, Tuple, runtime_checkable
 
+from .canonical import to_binary64
 from .canonical import wrap_json_nulls as _wrap_nulls
 
 
@@ -67,6 +68,18 @@ ED25519_PUBLIC_KEY_SIZE: int = 32
 ED25519_SIGNATURE_SIZE: int = 64
 MLDSA65_PUBLIC_KEY_SIZE: int = 1952
 MLDSA65_SIGNATURE_SIZE: int = 3309
+
+
+def _f64(name: str, x: Any) -> float:
+    """A float constraint field as the binary64 value Go's float64 holds, so
+    100, 100.0, Decimal("100") and Fraction(100) sign identical bytes, and
+    10**21 and 1e21 alike are written 1e+21. A non-number has no canonical
+    form; it raises ValueError, which a verifier reports as a signature
+    failure instead of raising."""
+    v = to_binary64(x)
+    if v is None:
+        raise ValueError(f"canonical JSON: constraint {name} must be a number")
+    return v
 
 
 @dataclass
@@ -200,28 +213,28 @@ class Constraint:
         """
         out: dict = {"type": self.type}
         if self.type == "geo_circle":
-            out["lat"] = self.lat
-            out["lon"] = self.lon
-            out["radius_m"] = self.radius_m
+            out["lat"] = _f64("lat", self.lat)
+            out["lon"] = _f64("lon", self.lon)
+            out["radius_m"] = _f64("radius_m", self.radius_m)
         elif self.type == "geo_polygon":
-            out["points"] = self.points
+            out["points"] = [[_f64("points", a) for a in pt] for pt in self.points]
         elif self.type == "geo_bbox":
-            out["max_lat"] = self.max_lat
-            out["max_lon"] = self.max_lon
-            out["min_lat"] = self.min_lat
-            out["min_lon"] = self.min_lon
+            out["max_lat"] = _f64("max_lat", self.max_lat)
+            out["max_lon"] = _f64("max_lon", self.max_lon)
+            out["min_lat"] = _f64("min_lat", self.min_lat)
+            out["min_lon"] = _f64("min_lon", self.min_lon)
             if self.min_alt_m != 0.0 or self.max_alt_m != 0.0:
-                out["max_alt_m"] = self.max_alt_m
-                out["min_alt_m"] = self.min_alt_m
+                out["max_alt_m"] = _f64("max_alt_m", self.max_alt_m)
+                out["min_alt_m"] = _f64("min_alt_m", self.min_alt_m)
         elif self.type == "time_window":
             out["end"] = self.end
             out["start"] = self.start
             out["tz"] = self.tz
         elif self.type == "max_speed_mps":
-            out["max_mps"] = self.max_mps
+            out["max_mps"] = _f64("max_mps", self.max_mps)
         elif self.type == "max_amount":
             out["currency"] = self.currency
-            out["max_amount"] = self.max_amount
+            out["max_amount"] = _f64("max_amount", self.max_amount)
         elif self.type == "max_rate":
             out["count"] = self.count
             out["window_s"] = self.window_s

@@ -27,7 +27,7 @@ import math
 import os
 from functools import lru_cache
 from hashlib import sha256
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from cryptography.hazmat.primitives.asymmetric import ed25519
 from pqcrypto.sign import ml_dsa_65
@@ -504,8 +504,19 @@ def issue_revocation_list(lst: RevocationList, issuer_priv: HybridPrivateKey) ->
     lst.signature = sign_both(revocation_sign_bytes(lst), issuer_priv)
 
 
+def _verify_both_or_fail(build: Callable[[], bytes], sig: HybridSignature, pub: HybridPublicKey) -> Optional[str]:
+    """Verify over bytes that may have no canonical form (an integer beyond
+    the safe-integer range, SPEC §6.2). As in Go, that fails the check
+    instead of raising out of the verifier."""
+    try:
+        data = build()
+    except ValueError as e:
+        return f"serializing for verification: {e}"
+    return verify_both(data, sig, pub)
+
+
 def verify_revocation_list(lst: RevocationList, issuer_pub: HybridPublicKey) -> bool:
-    return verify_both(revocation_sign_bytes(lst), lst.signature, issuer_pub) is None
+    return _verify_both_or_fail(lambda: revocation_sign_bytes(lst), lst.signature, issuer_pub) is None
 
 
 def revocation_push_sign_bytes(push: RevocationPush) -> bytes:
@@ -526,7 +537,7 @@ def issue_revocation_push(push: RevocationPush, issuer_priv: HybridPrivateKey) -
 
 def verify_revocation_push(push: RevocationPush, issuer_pub: HybridPublicKey) -> bool:
     """True iff both components of push.signature verify against issuer pubkey."""
-    return verify_both(revocation_push_sign_bytes(push), push.signature, issuer_pub) is None
+    return _verify_both_or_fail(lambda: revocation_push_sign_bytes(push), push.signature, issuer_pub) is None
 
 
 def witness_entry_sign_bytes(entry: WitnessEntry) -> bytes:
@@ -547,7 +558,7 @@ def issue_witness_entry(entry: WitnessEntry, witness_priv: HybridPrivateKey) -> 
 
 def verify_witness_entry(entry: WitnessEntry, witness_pub: HybridPublicKey) -> bool:
     """True iff both components of entry.signature verify against witness pubkey."""
-    return verify_both(witness_entry_sign_bytes(entry), entry.signature, witness_pub) is None
+    return _verify_both_or_fail(lambda: witness_entry_sign_bytes(entry), entry.signature, witness_pub) is None
 
 
 def issue_key_rotation_statement(
@@ -577,7 +588,10 @@ def verify_key_rotation_statement_e(stmt: KeyRotationStatement) -> Optional[str]
         return "old_id and new_id must differ"
     if stmt.reason not in {"routine", "compromise_suspected", "device_lost", "recovery", "other"}:
         return f"unknown key rotation reason: {stmt.reason}"
-    bytes_to_verify = key_rotation_sign_bytes(stmt)
+    try:
+        bytes_to_verify = key_rotation_sign_bytes(stmt)
+    except ValueError as e:
+        return f"serializing key rotation for verification: {e}"
     old_err = verify_both(bytes_to_verify, stmt.signature_old, stmt.old_pub_key)
     if old_err is not None:
         return f"old signature invalid: {old_err}"
@@ -723,9 +737,12 @@ def verify_session_token_e(
         return f"chain_hash must be 32 bytes, got {len(token.chain_hash)}"
     if len(token.mac) != 32:
         return f"mac must be 32 bytes, got {len(token.mac)}"
-    want = stdlib_hmac.new(
-        session_secret, session_token_sign_bytes(token), sha256
-    ).digest()
+    try:
+        signable = session_token_sign_bytes(token)
+    except ValueError as e:
+        # As in Go: a token with no canonical bytes fails the MAC check.
+        return f"serializing session token for MAC check: {e}"
+    want = stdlib_hmac.new(session_secret, signable, sha256).digest()
     if not stdlib_hmac.compare_digest(want, token.mac):
         return "session_token MAC invalid"
     if now < token.issued_at:
@@ -796,7 +813,11 @@ def bundle_hash(bundle: ProofBundle) -> bytes:
         "stream_id": bundle.stream_id or b"",
         "stream_seq": bundle.stream_seq or 0,
     }
-    return sha256(canonical_json(signable)).digest()
+    try:
+        data = canonical_json(signable)
+    except ValueError as e:
+        raise ValueError(f"canonicalizing bundle for hash: {e}") from e
+    return sha256(data).digest()
 
 
 def verification_receipt_sign_bytes(r: VerificationReceipt) -> bytes:
@@ -869,9 +890,11 @@ def verify_verification_receipt(r: VerificationReceipt) -> Optional[str]:
         return f"bundle_hash must be 32 bytes, got {len(r.bundle_hash)}"
     if len(r.prev_hash) != 32:
         return f"prev_hash must be 32 bytes, got {len(r.prev_hash)}"
-    return verify_both(
-        verification_receipt_sign_bytes(r), r.signature, r.verifier_pub
-    )
+    try:
+        data = verification_receipt_sign_bytes(r)
+    except ValueError as e:
+        return f"serializing receipt for verification: {e}"
+    return verify_both(data, r.signature, r.verifier_pub)
 
 
 def receipt_hash(r: VerificationReceipt) -> bytes:
@@ -919,7 +942,11 @@ def verifier_context_hash(ctx: Optional[VerifierContext]) -> bytes:
         "requested_amount": num("requested_amount", c.requested_amount) if has_amount else 0.0,
         "requested_currency": (c.requested_currency or "") if has_amount else "",
     }
-    return sha256(canonical_json(signable)).digest()
+    try:
+        data = canonical_json(signable)
+    except ValueError as e:
+        raise ValueError(f"canonicalizing verifier context: {e}") from e
+    return sha256(data).digest()
 
 
 def policy_verdict_sign_bytes(v: PolicyVerdict) -> bytes:
@@ -997,9 +1024,11 @@ def verify_policy_verdict_e(
         return f"context_hash must be 32 bytes, got {len(v.context_hash)}"
     if len(v.mac) != 32:
         return f"mac must be 32 bytes, got {len(v.mac)}"
-    want = stdlib_hmac.new(
-        policy_secret, policy_verdict_sign_bytes(v), sha256
-    ).digest()
+    try:
+        signable = policy_verdict_sign_bytes(v)
+    except ValueError as e:
+        return f"serializing policy verdict for MAC check: {e}"
+    want = stdlib_hmac.new(policy_secret, signable, sha256).digest()
     if not stdlib_hmac.compare_digest(want, v.mac):
         return "policy_verdict MAC invalid"
     if now < v.issued_at:

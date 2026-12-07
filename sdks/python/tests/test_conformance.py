@@ -165,7 +165,7 @@ def _run_verify_fixture(fx: dict) -> None:
         # An empty expected entry means the cert has no canonical bytes:
         # building them must fail.
         if expected_sign_bytes[i] == "":
-            with pytest.raises(ValueError):
+            with pytest.raises(ValueError, match="outside the safe-integer range"):
                 delegation_sign_bytes(cert)
             continue
         got_hex = hex_encode(delegation_sign_bytes(cert))

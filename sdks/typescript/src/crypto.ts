@@ -541,12 +541,34 @@ export async function issueRevocationList(
 }
 
 /** Verify a RevocationList's hybrid signature. True iff both components verify. */
+/** The message of a thrown value. */
+function errorMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+// Verify over bytes that may have no canonical form (an integer beyond the
+// safe-integer range, SPEC §6.2). As in Go, that fails the check instead of
+// throwing out of the verifier.
+async function verifyBothOrFail(
+  bytes: () => Uint8Array,
+  sig: HybridSignature,
+  pub: HybridPublicKey,
+): Promise<string | null> {
+  let data: Uint8Array;
+  try {
+    data = bytes();
+  } catch (e) {
+    return `serializing for verification: ${errorMessage(e)}`;
+  }
+  return verifyBoth(data, sig, pub);
+}
+
 export async function verifyRevocationList(
   list: RevocationList,
   issuerPublicKey: HybridPublicKey,
 ): Promise<boolean> {
   return (
-    (await verifyBoth(revocationSignBytes(list), list.signature, issuerPublicKey)) === null
+    (await verifyBothOrFail(() => revocationSignBytes(list), list.signature, issuerPublicKey)) === null
   );
 }
 
@@ -579,7 +601,7 @@ export async function verifyRevocationPush(
   issuerPublicKey: HybridPublicKey,
 ): Promise<boolean> {
   return (
-    (await verifyBoth(revocationPushSignBytes(push), push.signature, issuerPublicKey)) === null
+    (await verifyBothOrFail(() => revocationPushSignBytes(push), push.signature, issuerPublicKey)) === null
   );
 }
 
@@ -612,7 +634,7 @@ export async function verifyWitnessEntry(
   witnessPublicKey: HybridPublicKey,
 ): Promise<boolean> {
   return (
-    (await verifyBoth(witnessEntrySignBytes(entry), entry.signature, witnessPublicKey)) === null
+    (await verifyBothOrFail(() => witnessEntrySignBytes(entry), entry.signature, witnessPublicKey)) === null
   );
 }
 
@@ -643,7 +665,12 @@ export async function verifyKeyRotationStatementE(
   if (!isKeyRotationReasonKnown(stmt.reason)) {
     return `unknown key rotation reason: ${stmt.reason}`;
   }
-  const bytes = keyRotationSignBytes(stmt);
+  let bytes: Uint8Array;
+  try {
+    bytes = keyRotationSignBytes(stmt);
+  } catch (e) {
+    return `serializing key rotation for verification: ${errorMessage(e)}`;
+  }
   const oldErr = await verifyBoth(bytes, stmt.signature_old, stmt.old_pub_key);
   if (oldErr !== null) return `old signature invalid: ${oldErr}`;
   const newErr = await verifyBoth(bytes, stmt.signature_new, stmt.new_pub_key);
@@ -802,7 +829,14 @@ export function verifySessionTokenE(
   if (!token.mac || token.mac.length !== 32) {
     return `mac must be 32 bytes, got ${token.mac?.length ?? 0}`;
   }
-  const want = hmac(sha256, sessionSecret, sessionTokenSignBytes(token));
+  let signable: Uint8Array;
+  try {
+    signable = sessionTokenSignBytes(token);
+  } catch (e) {
+    // As in Go: a token with no canonical bytes fails the MAC check.
+    return `serializing session token for MAC check: ${e instanceof Error ? e.message : String(e)}`;
+  }
+  const want = hmac(sha256, sessionSecret, signable);
   if (!constantTimeEqual(want, token.mac)) return "session_token MAC invalid";
   if (now < token.issued_at) return "session_token not yet valid";
   if (now > token.valid_until) return "session_token expired";

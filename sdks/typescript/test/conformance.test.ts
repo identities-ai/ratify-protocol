@@ -4,6 +4,7 @@
 // scope semantics, and verifier behavior.
 
 import { test } from "node:test";
+import { toWireText } from "./helpers/wire_text.js";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -206,11 +207,11 @@ function decodeHybridSignature(raw: JsonHybridSignature): HybridSignature {
 // fail-closed decoder is itself under conformance test here: every fixture
 // (including every reject_* case) must decode so it can reach the verifier.
 function decodeCert(raw: Record<string, unknown>): DelegationCert {
-  return decodeDelegationCert(JSON.stringify(raw));
+  return decodeDelegationCert(toWireText(raw));
 }
 
 function decodeBundle(raw: Record<string, unknown>): ProofBundle {
-  return decodeProofBundle(JSON.stringify(raw));
+  return decodeProofBundle(toWireText(raw));
 }
 
 function decodeRevocationList(raw: Record<string, unknown>): RevocationList {
@@ -341,7 +342,7 @@ async function runVerifyFixture(fx: FixtureFile): Promise<void> {
     // An empty expected entry means the cert has no canonical bytes:
     // building them must fail.
     if (wantHex === "") {
-      assert.throws(() => delegationSignBytes(chain[i]!), `cert ${i}: sign bytes must fail`);
+      assert.throws(() => delegationSignBytes(chain[i]!), /outside the safe-integer range/, `cert ${i}: sign bytes must fail`);
       continue;
     }
     const gotHex = hexEncode(delegationSignBytes(chain[i]!));

@@ -532,7 +532,11 @@ pub unsafe extern "C" fn ratify_revocation_list_issue(
         signature: HybridSignature { ed25519: vec![0u8; 64], ml_dsa_65: vec![0u8; 3309] },
     };
     *out = std::ptr::null_mut();
-    if catch_signing(err_out, || issue_revocation_list(&mut list, &issuer_ref.1)).is_none() { return RatifyStatus::RatifyErrCrypto; }
+    match catch_signing(err_out, || issue_revocation_list(&mut list, &issuer_ref.1)) {
+        None => return RatifyStatus::RatifyErrCrypto,
+        Some(Err(e)) => { set_err(err_out, &e); return RatifyStatus::RatifyErrBadArgument; }
+        Some(Ok(())) => {}
+    }
     *out = Box::into_raw(Box::new(RatifyRevocationList(list)));
     RatifyStatus::RatifyOk
 }
@@ -626,7 +630,11 @@ pub unsafe extern "C" fn ratify_revocation_push_issue(
         signature: HybridSignature { ed25519: vec![0u8; 64], ml_dsa_65: vec![0u8; 3309] },
     };
     *out = std::ptr::null_mut();
-    if catch_signing(err_out, || issue_revocation_push(&mut push, &issuer_ref.1)).is_none() { return RatifyStatus::RatifyErrCrypto; }
+    match catch_signing(err_out, || issue_revocation_push(&mut push, &issuer_ref.1)) {
+        None => return RatifyStatus::RatifyErrCrypto,
+        Some(Err(e)) => { set_err(err_out, &e); return RatifyStatus::RatifyErrBadArgument; }
+        Some(Ok(())) => {}
+    }
     *out = Box::into_raw(Box::new(RatifyRevocationPush(push)));
     RatifyStatus::RatifyOk
 }
@@ -712,7 +720,11 @@ pub unsafe extern "C" fn ratify_witness_entry_issue(
         signature: HybridSignature { ed25519: vec![0u8; 64], ml_dsa_65: vec![0u8; 3309] },
     };
     *out = std::ptr::null_mut();
-    if catch_signing(err_out, || issue_witness_entry(&mut entry, &witness_ref.1)).is_none() { return RatifyStatus::RatifyErrCrypto; }
+    match catch_signing(err_out, || issue_witness_entry(&mut entry, &witness_ref.1)) {
+        None => return RatifyStatus::RatifyErrCrypto,
+        Some(Err(e)) => { set_err(err_out, &e); return RatifyStatus::RatifyErrBadArgument; }
+        Some(Ok(())) => {}
+    }
     *out = Box::into_raw(Box::new(RatifyWitnessEntry(entry)));
     RatifyStatus::RatifyOk
 }
@@ -798,7 +810,11 @@ pub unsafe extern "C" fn ratify_key_rotation_issue(
         signature_new: HybridSignature { ed25519: vec![0u8; 64], ml_dsa_65: vec![0u8; 3309] },
     };
     *out = std::ptr::null_mut();
-    if catch_signing(err_out, || issue_key_rotation_statement(&mut stmt, &old_ref.1, &new_ref.1)).is_none() { return RatifyStatus::RatifyErrCrypto; }
+    match catch_signing(err_out, || issue_key_rotation_statement(&mut stmt, &old_ref.1, &new_ref.1)) {
+        None => return RatifyStatus::RatifyErrCrypto,
+        Some(Err(e)) => { set_err(err_out, &e); return RatifyStatus::RatifyErrBadArgument; }
+        Some(Ok(())) => {}
+    }
     *out = Box::into_raw(Box::new(RatifyKeyRotation(stmt)));
     RatifyStatus::RatifyOk
 }
@@ -1108,7 +1124,11 @@ pub unsafe extern "C" fn ratify_transaction_receipt_sign_party(
     let pid_str     = match cstr_to_string(party_id,    "party_id",    err_out) { Some(s) => s, None => return std::ptr::null_mut() };
     let receipt: TransactionReceipt = match serde_json::from_str(&receipt_str) { Ok(r) => r, Err(e) => { set_err(err_out, &format!("receipt_json: {e}")); return std::ptr::null_mut(); } };
     let agent_ref = &*agent;
-    let Some(sig) = catch_signing(err_out, || sign_transaction_receipt_party(&receipt, &pid_str, &agent_ref.1)) else { return std::ptr::null_mut(); };
+    let sig = match catch_signing(err_out, || sign_transaction_receipt_party(&receipt, &pid_str, &agent_ref.1)) {
+        None => return std::ptr::null_mut(),
+        Some(Err(e)) => { set_err(err_out, &e); return std::ptr::null_mut(); }
+        Some(Ok(sig)) => sig,
+    };
     match serde_json::to_string(&sig) {
         Ok(s) => new_cstring(&s),
         Err(e) => { set_err(err_out, &e.to_string()); std::ptr::null_mut() }
@@ -1148,7 +1168,7 @@ pub unsafe extern "C" fn ratify_transaction_receipt_free(handle: *mut RatifyTran
 /// Writes exactly 32 bytes to `out_32`. Used as `chain_hash` in SessionTokens
 /// to bind a session to a specific delegation chain — if any cert in the chain
 /// is replaced, the hash changes and the session token is invalidated.
-/// Returns `RATIFY_ERR_JSON` when a cert has no canonical bytes (an integer
+/// Returns `RatifyErrJson` when a cert has no canonical bytes (an integer
 /// beyond the safe-integer range, SPEC §6.2).
 #[no_mangle]
 pub unsafe extern "C" fn ratify_chain_hash(
@@ -1220,7 +1240,10 @@ pub unsafe extern "C" fn ratify_revocation_list_sign_bytes_hex(
 ) -> *mut c_char {
     let s = match cstr_to_string(list_json, "list_json", err_out) { Some(s) => s, None => return std::ptr::null_mut() };
     let list: RevocationList = match serde_json::from_str(&s) { Ok(v) => v, Err(e) => { set_err(err_out, &e.to_string()); return std::ptr::null_mut(); } };
-    new_cstring(&hex_encode(&revocation_sign_bytes(&list)))
+    match revocation_sign_bytes(&list) {
+        Ok(b) => new_cstring(&hex_encode(&b)),
+        Err(e) => { set_err(err_out, &e); std::ptr::null_mut() }
+    }
 }
 
 /// Return the canonical revocation-push signing bytes as a lowercase hex string.
@@ -1231,7 +1254,10 @@ pub unsafe extern "C" fn ratify_revocation_push_sign_bytes_hex(
 ) -> *mut c_char {
     let s = match cstr_to_string(push_json, "push_json", err_out) { Some(s) => s, None => return std::ptr::null_mut() };
     let push: RevocationPush = match serde_json::from_str(&s) { Ok(v) => v, Err(e) => { set_err(err_out, &e.to_string()); return std::ptr::null_mut(); } };
-    new_cstring(&hex_encode(&revocation_push_sign_bytes(&push)))
+    match revocation_push_sign_bytes(&push) {
+        Ok(b) => new_cstring(&hex_encode(&b)),
+        Err(e) => { set_err(err_out, &e); std::ptr::null_mut() }
+    }
 }
 
 /// Return the Ed25519 component of a RevocationPush signature as hex. Free with `ratify_string_free`.
@@ -1264,7 +1290,10 @@ pub unsafe extern "C" fn ratify_key_rotation_sign_bytes_hex(
 ) -> *mut c_char {
     let s = match cstr_to_string(rotation_json, "rotation_json", err_out) { Some(s) => s, None => return std::ptr::null_mut() };
     let stmt: KeyRotationStatement = match serde_json::from_str(&s) { Ok(v) => v, Err(e) => { set_err(err_out, &e.to_string()); return std::ptr::null_mut(); } };
-    new_cstring(&hex_encode(&key_rotation_sign_bytes(&stmt)))
+    match key_rotation_sign_bytes(&stmt) {
+        Ok(b) => new_cstring(&hex_encode(&b)),
+        Err(e) => { set_err(err_out, &e); std::ptr::null_mut() }
+    }
 }
 
 /// Return the canonical session-token signing bytes as a lowercase hex string.
@@ -1275,7 +1304,10 @@ pub unsafe extern "C" fn ratify_session_token_sign_bytes_hex(
 ) -> *mut c_char {
     let s = match cstr_to_string(token_json, "token_json", err_out) { Some(s) => s, None => return std::ptr::null_mut() };
     let token: SessionToken = match serde_json::from_str(&s) { Ok(v) => v, Err(e) => { set_err(err_out, &e.to_string()); return std::ptr::null_mut(); } };
-    new_cstring(&hex_encode(&session_token_sign_bytes(&token)))
+    match session_token_sign_bytes(&token) {
+        Ok(b) => new_cstring(&hex_encode(&b)),
+        Err(e) => { set_err(err_out, &e); std::ptr::null_mut() }
+    }
 }
 
 /// Return the session-token MAC bytes as a lowercase hex string. Free with `ratify_string_free`.
@@ -1297,7 +1329,10 @@ pub unsafe extern "C" fn ratify_transaction_receipt_sign_bytes_hex(
 ) -> *mut c_char {
     let s = match cstr_to_string(receipt_json, "receipt_json", err_out) { Some(s) => s, None => return std::ptr::null_mut() };
     let receipt: TransactionReceipt = match serde_json::from_str(&s) { Ok(v) => v, Err(e) => { set_err(err_out, &e.to_string()); return std::ptr::null_mut(); } };
-    new_cstring(&hex_encode(&transaction_receipt_sign_bytes(&receipt)))
+    match transaction_receipt_sign_bytes(&receipt) {
+        Ok(b) => new_cstring(&hex_encode(&b)),
+        Err(e) => { set_err(err_out, &e); std::ptr::null_mut() }
+    }
 }
 
 /// Return the canonical witness-entry signing bytes as a lowercase hex string.
@@ -1308,7 +1343,10 @@ pub unsafe extern "C" fn ratify_witness_entry_sign_bytes_hex(
 ) -> *mut c_char {
     let s = match cstr_to_string(entry_json, "entry_json", err_out) { Some(s) => s, None => return std::ptr::null_mut() };
     let entry: WitnessEntry = match serde_json::from_str(&s) { Ok(v) => v, Err(e) => { set_err(err_out, &e.to_string()); return std::ptr::null_mut(); } };
-    new_cstring(&hex_encode(&witness_entry_sign_bytes(&entry)))
+    match witness_entry_sign_bytes(&entry) {
+        Ok(b) => new_cstring(&hex_encode(&b)),
+        Err(e) => { set_err(err_out, &e); std::ptr::null_mut() }
+    }
 }
 
 /// Return the Ed25519 component of a WitnessEntry signature as hex. Free with `ratify_string_free`.

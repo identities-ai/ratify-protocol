@@ -307,7 +307,7 @@ def build_verify_request(inputs: dict, bundle: Optional[bytes], counts: Counts):
         req.context = ConstraintContextV2(
             has_resource=c.get("has_resource", False), requested_resource_id=c.get("requested_resource_id", ""),
             requested_path=c.get("requested_path", ""), has_amount=c.get("has_amount", False),
-            requested_amount_micros=c.get("requested_amount_micros", 0), requested_currency=c.get("requested_currency", ""),
+            requested_amount_micros=c.get("requested_amount_micros"), requested_currency=c.get("requested_currency", ""),
             extension_counts=c.get("extension_counts"), extension_values=c.get("extension_values"))
     if inputs.get("constraint_evaluators"):
         req.constraint_evaluators = build_evaluator_registry(inputs, counts)

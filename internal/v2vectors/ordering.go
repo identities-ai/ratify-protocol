@@ -102,12 +102,16 @@ type requestContextJSON struct {
 	RequestedResourceID   string `json:"requested_resource_id,omitempty"`
 	RequestedPath         string `json:"requested_path,omitempty"`
 	HasAmount             bool   `json:"has_amount,omitempty"`
-	RequestedAmountMicros int64  `json:"requested_amount_micros,omitempty"`
+	RequestedAmountMicros *int64 `json:"requested_amount_micros,omitempty"`
 	RequestedCurrency     string `json:"requested_currency,omitempty"`
 	// Authenticated inputs for extension evaluator profiles (SPEC-v2 §5.2).
 	ExtensionCounts map[string]int64  `json:"extension_counts,omitempty"`
 	ExtensionValues map[string]string `json:"extension_values,omitempty"`
 }
+
+// amountMicros makes RequestedAmountMicros explicit, so that a zero amount is
+// still emitted: with has_amount, the amount is required (SPEC-v2 §5.2).
+func amountMicros(v int64) *int64 { return &v }
 
 // evaluatorJSON registers one extension evaluator profile in the verifier's
 // caller-authenticated configuration. profile and type form the descriptor
@@ -626,7 +630,7 @@ func (g *gen) preflightScenarios() []scenario {
 	}))
 	reqAmount := func(micros int64, currency string) func(*scenario) {
 		return func(s *scenario) {
-			s.reqCtx = &requestContextJSON{HasAmount: true, RequestedAmountMicros: micros, RequestedCurrency: currency}
+			s.reqCtx = &requestContextJSON{HasAmount: true, RequestedAmountMicros: amountMicros(micros), RequestedCurrency: currency}
 		}
 	}
 	add(std("request_amount_negative", "a supplied requested_amount_micros below 0 is configuration_invalid before claim", bundle, "configuration_invalid", reqAmount(-1, "USD")))
@@ -634,7 +638,7 @@ func (g *gen) preflightScenarios() []scenario {
 	add(std("request_currency_lowercase", "a lowercase requested_currency is configuration_invalid before claim", bundle, "configuration_invalid", reqAmount(1, "usd")))
 	add(std("request_currency_two_letters", "a two-letter requested_currency is configuration_invalid before claim", bundle, "configuration_invalid", reqAmount(1, "US")))
 	add(std("request_amount_without_has_amount", "an amount supplied without has_amount is configuration_invalid: amount and currency are supplied together", bundle, "configuration_invalid", func(s *scenario) {
-		s.reqCtx = &requestContextJSON{RequestedAmountMicros: 5, RequestedCurrency: "USD"}
+		s.reqCtx = &requestContextJSON{RequestedAmountMicros: amountMicros(5), RequestedCurrency: "USD"}
 	}))
 	add(std("config_now_outside_timestamp_domain", "a verifier time below 0 is configuration_invalid", bundle, "configuration_invalid", func(s *scenario) { s.now = -1 }))
 	// Checked arithmetic (SPEC-v2 §2.5): every sum that could leave the
@@ -1006,7 +1010,7 @@ func (g *gen) terminalScenarios() []scenario {
 	amountCerts := g.chain(chainSpec{rootCons: []ratify.ConstraintV2{amount}})
 	amountCtx := func(micros int64, currency string) func(*scenario) {
 		return func(s *scenario) {
-			s.reqCtx = &requestContextJSON{HasAmount: true, RequestedAmountMicros: micros, RequestedCurrency: currency}
+			s.reqCtx = &requestContextJSON{HasAmount: true, RequestedAmountMicros: amountMicros(micros), RequestedCurrency: currency}
 		}
 	}
 	add(g.terminal("max_amount_at_limit", "a request of exactly max_amount_micros in the same currency passes", amountCerts, allow(), amountCtx(5000000, "USD")))

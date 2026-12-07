@@ -417,15 +417,15 @@ func (g *gen) orderingProbeScenarios() []scenario {
 		}))
 	add(g.terminal("amount_zero_zero", "max 0, request 0 passes", g.chain(chainSpec{rootCons: []ratify.ConstraintV2{{Type: ratify.ConstraintMaxAmount, Currency: "USD", MaxAmountMicros: 0}}}),
 		allow(), func(s *scenario) {
-			s.reqCtx = &requestContextJSON{HasAmount: true, RequestedAmountMicros: 0, RequestedCurrency: "USD"}
+			s.reqCtx = &requestContextJSON{HasAmount: true, RequestedAmountMicros: amountMicros(0), RequestedCurrency: "USD"}
 		}))
 	add(g.terminal("amount_max_safe", "max and request 2^53-1 pass", g.chain(chainSpec{rootCons: []ratify.ConstraintV2{{Type: ratify.ConstraintMaxAmount, Currency: "USD", MaxAmountMicros: 1<<53 - 1}}}),
 		allow(), func(s *scenario) {
-			s.reqCtx = &requestContextJSON{HasAmount: true, RequestedAmountMicros: 1<<53 - 1, RequestedCurrency: "USD"}
+			s.reqCtx = &requestContextJSON{HasAmount: true, RequestedAmountMicros: amountMicros(1<<53 - 1), RequestedCurrency: "USD"}
 		}))
 	add(g.terminal("amount_two_constraints_both_links", "max_amount on both links: the smaller bound decides", g.chain(chainSpec{leafCons: []ratify.ConstraintV2{{Type: ratify.ConstraintMaxAmount, Currency: "USD", MaxAmountMicros: 10}}, rootCons: []ratify.ConstraintV2{{Type: ratify.ConstraintMaxAmount, Currency: "USD", MaxAmountMicros: 5}}}),
 		constraintOut("constraint_denied", 0), func(s *scenario) {
-			s.reqCtx = &requestContextJSON{HasAmount: true, RequestedAmountMicros: 6, RequestedCurrency: "USD"}
+			s.reqCtx = &requestContextJSON{HasAmount: true, RequestedAmountMicros: amountMicros(6), RequestedCurrency: "USD"}
 		}))
 
 	// ---------------- Configured verifier identity (SPEC-v2 §2.4, §6.1, §6.2).

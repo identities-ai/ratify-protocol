@@ -57,6 +57,8 @@ pub struct ConstraintV2 {
 /// bytes exactly.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ConstraintContextV2 {
+    /// `has_amount` establishes that the amount was supplied: with it set,
+    /// this is the requested amount, including an explicit 0.
     pub requested_amount_micros: i64,
     pub requested_currency: String,
     pub has_amount: bool,

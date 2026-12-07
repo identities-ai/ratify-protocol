@@ -79730,6 +79730,7 @@
       "request_context": {
         "has_resource": false,
         "has_amount": true,
+        "requested_amount_micros": 0,
         "requested_currency": "USD"
       },
       "tzdb_version": "2025c",

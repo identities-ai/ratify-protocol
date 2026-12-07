@@ -576,7 +576,7 @@ class ClaimTest {
             replayEpochOverride ?: vector.getLong("configured_replay_epoch"), vector.getString("configured_verifier_id"),
             atTime ?: vector.getLong("now"), vector.getLong("max_challenge_age_seconds"),
             vector.getLong("future_skew_seconds"), ConstraintContext(
-                requestedAmountMicros = requestContext.optLong("requested_amount_micros"),
+                requestedAmountMicros = if (requestContext.has("requested_amount_micros")) requestContext.getLong("requested_amount_micros") else null,
                 requestedCurrency = requestContext.optString("requested_currency"),
                 hasAmount = requestContext.optBoolean("has_amount"),
                 requestedResourceId = requestContext.optString("requested_resource_id"),
@@ -595,6 +595,57 @@ class ClaimTest {
         assertEquals(VerifyStage.PREFLIGHT, outcome.stage)
         assertEquals(ErrorClass.CLAIM_STORE_UNAVAILABLE, outcome.errorClass)
         assertEquals(1, store.calls)
+    }
+
+    /**
+     * SPEC-v2 §5.2: with hasAmount, an omitted amount is configuration_invalid
+     * as a preflight outcome after the bundle decodes, never an amount of 0
+     * (which would pass this vector's max_amount 0 limit).
+     */
+    @Test fun omittedAmountIsConfigurationInvalidBeforeClaim() = runBlocking {
+        val omittedAmount = ConstraintContext(requestedCurrency = "USD", hasAmount = true)
+        assertPreflightAfterDecode(omittedAmount)
+        val base = request("amount_zero_zero")
+        fun with(context: ConstraintContext) = VerifyRequest(base.bundle, base.expected, base.contextPolicy,
+            base.requiredScope, base.verifierNamespace, base.replayEpoch, base.verifierId, base.now,
+            base.maxChallengeAgeSeconds, base.futureSkewSeconds, context, base.tzdbVersion, base.statusKeys,
+            base.statusPolicy)
+        // An explicit zero is a real amount: preflight passes and the claim is attempted.
+        val explicit = UnavailableClaimStore()
+        val control = verifyProofBundle(
+            with(ConstraintContext(requestedAmountMicros = 0, requestedCurrency = "USD", hasAmount = true)), explicit)
+        assertEquals(ErrorClass.CLAIM_STORE_UNAVAILABLE, control.errorClass)
+        assertEquals(1, explicit.calls)
+    }
+
+    /**
+     * Request-context text with an unpaired surrogate cannot cross to the core
+     * as UTF-8. In verification it is still a SPEC-v2 §6.2 step-2 failure: a
+     * preflight outcome after the bundle decodes, never an exception.
+     */
+    @Test fun invalidContextTextIsConfigurationInvalidAfterDecode() = runBlocking {
+        assertPreflightAfterDecode(ConstraintContext(hasResource = true, requestedResourceId = "\uD800"))
+    }
+
+    /**
+     * A bad request context is configuration_invalid with zero claims when the
+     * bundle decodes, and the bundle's malformed result comes first when it
+     * does not. Uses the amount_zero_zero vector, whose max_amount 0 limit an
+     * amount read as 0 would pass.
+     */
+    private suspend fun assertPreflightAfterDecode(context: ConstraintContext) {
+        val base = request("amount_zero_zero")
+        for ((bundle, want) in listOf(base.bundle to ErrorClass.CONFIGURATION_INVALID,
+            "{".toByteArray() to ErrorClass.MALFORMED)) {
+            val req = VerifyRequest(bundle, base.expected, base.contextPolicy, base.requiredScope,
+                base.verifierNamespace, base.replayEpoch, base.verifierId, base.now, base.maxChallengeAgeSeconds,
+                base.futureSkewSeconds, context, base.tzdbVersion, base.statusKeys, base.statusPolicy)
+            val store = UnavailableClaimStore()
+            val outcome = verifyProofBundle(req, store)
+            assertEquals(VerifyStage.PREFLIGHT, outcome.stage)
+            assertEquals(want, outcome.errorClass)
+            assertEquals(0, store.calls)
+        }
     }
 
     fun verifierCorpusPreflightOrdering() = runBlocking {

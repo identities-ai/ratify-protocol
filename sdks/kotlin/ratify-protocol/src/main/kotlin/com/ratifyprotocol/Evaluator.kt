@@ -17,9 +17,14 @@ public class ConstraintProfileDescriptor(public val profile: String, public val 
 
 public enum class ConstraintOutcome { PASS, DENIED, UNVERIFIABLE, INVALID }
 
-/** Verifier-authenticated values read by built-in and extension constraints. */
+/**
+ * Verifier-authenticated values read by built-in and extension constraints.
+ * With [hasAmount], [requestedAmountMicros] must be supplied (SPEC-v2 §5.2):
+ * a null amount is configuration_invalid, never read as 0. Text members must
+ * be valid Unicode; an unpaired surrogate is configuration_invalid.
+ */
 public class ConstraintContext(
-    public val requestedAmountMicros: Long = 0,
+    public val requestedAmountMicros: Long? = null,
     public val requestedCurrency: String = "",
     public val hasAmount: Boolean = false,
     public val requestedResourceId: String = "",
@@ -30,8 +35,34 @@ public class ConstraintContext(
 ) {
     public val extensionCounts: Map<String, Long> = extensionCounts.toMap()
     public val extensionValues: Map<String, String> = extensionValues.toMap()
-    internal fun toFfi() = FfiConstraintContext(requestedAmountMicros, requestedCurrency, hasAmount,
-        requestedResourceId, requestedPath, hasResource, extensionCounts, extensionValues)
+    internal val missingAmount: Boolean get() = hasAmount && requestedAmountMicros == null
+
+    /** True when a text member is not valid Unicode and so cannot cross as UTF-8. */
+    internal val hasInvalidText: Boolean get() =
+        !(listOf(requestedCurrency, requestedResourceId, requestedPath) +
+            extensionCounts.keys + extensionValues.keys + extensionValues.values).all(::isWellFormedUtf16)
+
+    // A missing amount crosses as -1, outside 0..2^53-1, so the core reports
+    // configuration_invalid at its SPEC-v2 §6.2 step (after the bundle
+    // decodes) instead of evaluating an amount of 0. Text that is not valid
+    // Unicode cannot cross as UTF-8: outside verification it is refused here,
+    // and verification defers it (see VerifyRequest.toFfi).
+    internal fun toFfi(): FfiConstraintContext {
+        if (hasInvalidText) throw invalidContextText()
+        return ffiContext(requestedCurrency, requestedResourceId, requestedPath, extensionCounts, extensionValues)
+    }
+
+    /** [toFfi] with invalid text replaced by empty text, for a deferred verification failure. */
+    internal fun toFfiWithoutInvalidText(): FfiConstraintContext {
+        fun clean(s: String) = if (isWellFormedUtf16(s)) s else ""
+        return ffiContext(clean(requestedCurrency), clean(requestedResourceId), clean(requestedPath),
+            extensionCounts.filterKeys(::isWellFormedUtf16),
+            extensionValues.filterKeys(::isWellFormedUtf16).mapValues { clean(it.value) })
+    }
+
+    private fun ffiContext(currency: String, resourceId: String, path: String, counts: Map<String, Long>,
+        values: Map<String, String>) = FfiConstraintContext(requestedAmountMicros ?: if (hasAmount) -1 else 0,
+        currency, hasAmount, resourceId, path, hasResource, counts, values)
     internal constructor(f: FfiConstraintContext) : this(f.requestedAmountMicros, f.requestedCurrency,
         f.hasAmount, f.requestedResourceId, f.requestedPath, f.hasResource, f.extensionCounts, f.extensionValues)
 }
@@ -85,7 +116,31 @@ public class ConstraintEvaluatorRegistry(public val timeoutMilliseconds: ULong,
     public fun refs(): List<ConstraintEvaluatorRef> = ffi { handle.refs().map(::ConstraintEvaluatorRef) }
 }
 
-public fun validateRequestContext(context: ConstraintContext): Unit = ffi { ffiValidateRequestContext(context.toFfi()) }
+public fun validateRequestContext(context: ConstraintContext): Unit = ffi {
+    if (context.missingAmount) {
+        throw RatifyException.Protocol(ErrorClass.CONFIGURATION_INVALID,
+            "v2 request amount and currency must be supplied together with has_amount")
+    }
+    ffiValidateRequestContext(context.toFfi())
+}
+
+internal fun invalidContextText() = RatifyException.Protocol(ErrorClass.CONFIGURATION_INVALID,
+    "v2 request context text must be valid Unicode (no unpaired surrogate)")
+
+private fun isWellFormedUtf16(s: String): Boolean {
+    var i = 0
+    while (i < s.length) {
+        val c = s[i]
+        if (c.isHighSurrogate()) {
+            if (i + 1 >= s.length || !s[i + 1].isLowSurrogate()) return false
+            i += 2
+            continue
+        }
+        if (c.isLowSurrogate()) return false
+        i++
+    }
+    return true
+}
 public fun constraintProfileDigest(descriptor: ConstraintProfileDescriptor): String =
     ffi { ffiConstraintProfileDigest(descriptor.profile, descriptor.type) }
 public fun evaluateMaxCount(input: ConstraintEvaluationInput): ConstraintEvaluationResult =

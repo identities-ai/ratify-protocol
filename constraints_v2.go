@@ -78,6 +78,8 @@ type ConstraintV2 struct {
 // max_amount_micros. max_rate and ratify.receiver_audience are evaluated by
 // their dedicated post-status stages, not from this context.
 type ConstraintContextV2 struct {
+	// HasAmount establishes that the amount was supplied: with it set,
+	// RequestedAmountMicros is the requested amount, including an explicit 0.
 	RequestedAmountMicros int64
 	RequestedCurrency     string
 	HasAmount             bool
@@ -137,8 +139,14 @@ func (c ConstraintV2) MarshalJSON() (_ []byte, resultErr error) {
 }
 
 // UnmarshalJSON strictly decodes one v2 constraint against the closed registry.
+// It applies the same wire check as the object decoders, so a constraint
+// decoded on its own follows the v2 JSON value model (SPEC-v2 §2.1) inside
+// params as well: -0, fractions, and exponents are malformed.
 func (c *ConstraintV2) UnmarshalJSON(data []byte) (resultErr error) {
 	defer func() { resultErr = v2Classify(V2ErrMalformed, resultErr) }()
+	if err := checkWireJSONV2(data); err != nil {
+		return err
+	}
 	if err := validateV2ConstraintFields(data); err != nil {
 		return err
 	}

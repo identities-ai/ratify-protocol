@@ -425,7 +425,7 @@ fn v2c_object_negatives() {
     assert!(kinds.len() >= 9, "negative kinds: {kinds:?}");
     assert_eq!(
         arr(&f["vectors"]).len(),
-        476,
+        484,
         "object-negatives.json vectors"
     );
     t.finish(&[("negatives", arr(&f["vectors"]).len())]);
@@ -1339,6 +1339,26 @@ fn eval_context(v: &Value) -> Value {
 fn validate_context(c: &Value) -> R<()> {
     let j = json_bytes(c);
     check(unsafe { ratify_v2_validate_request_context(j.as_ptr(), j.len()) })
+}
+
+/// SPEC-v2 §5.2: with has_amount, an absent requested_amount_micros is
+/// configuration_invalid rather than a zero amount that passes max_amount.
+#[test]
+fn v2c_request_context_has_amount_requires_amount() {
+    for c in [
+        json!({"has_amount": true, "requested_currency": "USD"}),
+        json!({"has_amount": true, "requested_amount_micros": null, "requested_currency": "USD"}),
+    ] {
+        let e = validate_context(&c).expect_err("absent amount accepted");
+        assert_eq!(e.class, "configuration_invalid", "{c}");
+        assert_eq!(
+            e.message,
+            "configuration_invalid: v2 request amount and currency must be supplied together with has_amount"
+        );
+    }
+    validate_context(&json!({"has_amount": true, "requested_amount_micros": 0, "requested_currency": "USD"}))
+        .expect("explicit zero amount");
+    validate_context(&json!({})).expect("no amount");
 }
 
 #[test]

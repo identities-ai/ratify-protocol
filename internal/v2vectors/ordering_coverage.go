@@ -61,10 +61,10 @@ func (g *gen) orderingCoverageScenarios() []scenario {
 	add(std("pre_config_invalid_and_expected_missing", "configured bounds precede expected-challenge presence (step 2 order)", bundle, "configuration_invalid", func(s *scenario) { s.expected = nil; s.skew = 301 }))
 	add(std("pre_reqctx_invalid_and_expected_missing", "request context validation precedes expected-challenge presence (step 2 order)", bundle, "configuration_invalid", func(s *scenario) {
 		s.expected = nil
-		s.reqCtx = &requestContextJSON{HasAmount: true, RequestedAmountMicros: -1, RequestedCurrency: "USD"}
+		s.reqCtx = &requestContextJSON{HasAmount: true, RequestedAmountMicros: amountMicros(-1), RequestedCurrency: "USD"}
 	}))
 	add(std("pre_malformed_and_reqctx_invalid", "step 1 decode precedes step 2 configuration", bundle[:len(bundle)/2], "malformed", func(s *scenario) {
-		s.reqCtx = &requestContextJSON{HasAmount: true, RequestedAmountMicros: -1, RequestedCurrency: "USD"}
+		s.reqCtx = &requestContextJSON{HasAmount: true, RequestedAmountMicros: amountMicros(-1), RequestedCurrency: "USD"}
 	}))
 	add(std("pre_malformed_and_now_invalid", "step 1 decode precedes the now bound", bundle[:len(bundle)/2], "malformed", func(s *scenario) { s.now = -1 }))
 	add(std("pre_malformed_and_claim_store_absent", "step 1 decode precedes step 2 configuration, including the claim-store presence check: a truncated bundle with no claim store configured is malformed and calls nothing", []byte("{"), "malformed", func(s *scenario) { s.claim = "absent" }))

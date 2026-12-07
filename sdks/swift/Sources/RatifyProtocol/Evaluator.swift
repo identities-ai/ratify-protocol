@@ -14,8 +14,10 @@ public enum ConstraintOutcome: String, Sendable {
 }
 
 /// Verifier-authenticated values read by built-in and extension constraints.
+/// With `hasAmount`, `requestedAmountMicros` must be supplied (SPEC-v2 §5.2):
+/// a `nil` amount is `configurationInvalid`, never read as 0.
 public struct ConstraintContext: Sendable {
-    public var requestedAmountMicros: Int64
+    public var requestedAmountMicros: Int64?
     public var requestedCurrency: String
     public var hasAmount: Bool
     public var requestedResourceId: String
@@ -24,7 +26,7 @@ public struct ConstraintContext: Sendable {
     public var extensionCounts: [String: Int64]
     public var extensionValues: [String: String]
 
-    public init(requestedAmountMicros: Int64 = 0, requestedCurrency: String = "", hasAmount: Bool = false,
+    public init(requestedAmountMicros: Int64? = nil, requestedCurrency: String = "", hasAmount: Bool = false,
                 requestedResourceId: String = "", requestedPath: String = "", hasResource: Bool = false,
                 extensionCounts: [String: Int64] = [:], extensionValues: [String: String] = [:]) {
         self.requestedAmountMicros = requestedAmountMicros
@@ -37,8 +39,15 @@ public struct ConstraintContext: Sendable {
         self.extensionValues = extensionValues
     }
 
+    /// True when `hasAmount` is set without an amount.
+    var missingAmount: Bool { hasAmount && requestedAmountMicros == nil }
+
     var ffi: FfiConstraintContext {
-        FfiConstraintContext(requestedAmountMicros: requestedAmountMicros, requestedCurrency: requestedCurrency,
+        // A missing amount crosses as -1, outside 0...2^53-1, so the core
+        // reports configuration_invalid at its SPEC-v2 §6.2 step (after the
+        // bundle decodes) instead of evaluating an amount of 0.
+        FfiConstraintContext(requestedAmountMicros: requestedAmountMicros ?? (hasAmount ? -1 : 0),
+            requestedCurrency: requestedCurrency,
             hasAmount: hasAmount, requestedResourceId: requestedResourceId, requestedPath: requestedPath,
             hasResource: hasResource, extensionCounts: extensionCounts, extensionValues: extensionValues)
     }
@@ -147,6 +156,10 @@ public final class ConstraintEvaluatorRegistry: @unchecked Sendable {
 
 extension Ratify {
     public static func validateRequestContext(_ context: ConstraintContext) throws(RatifyError) {
+        if context.missingAmount {
+            throw .protocol(.configurationInvalid,
+                message: "v2 request amount and currency must be supplied together with has_amount")
+        }
         try ffi { try ffiValidateRequestContext(context: context.ffi) }
     }
 

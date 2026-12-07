@@ -433,7 +433,9 @@ export function evaluateConstraintV2(c: ConstraintV2, ctx: ConstraintContextV2, 
       const end = parseHHMMV2(str(c.end));
       const cur = localMinuteOfDayV2(zone, now);
       if ((start <= end && (cur < start || cur > end)) || (start > end && cur < start && cur > end)) {
-        throw new Error(`current local minute ${cur} is outside [${c.start}, ${c.end}] ${c.tz}`);
+        const hh = String(Math.floor(cur / 60)).padStart(2, "0");
+        const mm = String(cur % 60).padStart(2, "0");
+        throw new Error(`current ${hh}:${mm} is outside [${c.start}, ${c.end}] ${c.tz}`);
       }
       return;
     }

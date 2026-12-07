@@ -366,9 +366,23 @@ export function validateV2VerifyConfiguration(req: V2VerifyRequest): void {
  * (Go validateV2RequestContext). Any violation is configuration_invalid.
  */
 export function validateV2RequestContext(c: ConstraintContextV2): void {
+  // JavaScript callers can pass any value: the presence flags must be
+  // booleans and the text members strings, or the checks below would read
+  // them loosely (Python validates the same types).
+  const optional = (v: unknown, type: "boolean" | "string") => v === undefined || typeof v === type;
+  if (!optional(c.hasAmount, "boolean") || !optional(c.hasResource, "boolean") ||
+      !optional(c.requestedCurrency, "string") || !optional(c.requestedResourceID, "string") ||
+      !optional(c.requestedPath, "string")) {
+    throw v2Errorf("configuration_invalid", "v2 request context has a field of the wrong type");
+  }
   const amount = c.requestedAmountMicros ?? 0;
   const currency = c.requestedCurrency ?? "";
   if (c.hasAmount) {
+    // The amount and currency are supplied together (SPEC-v2 §5.2): an absent
+    // amount is never read as 0.
+    if (c.requestedAmountMicros === undefined || c.requestedAmountMicros === null) {
+      throw v2Errorf("configuration_invalid", "v2 request amount and currency must be supplied together with has_amount");
+    }
     if (!Number.isSafeInteger(amount) || amount < 0 || amount > MAX_SAFE_INTEGER_V2 || !validISO4217AlphaV2(currency)) {
       throw v2Errorf("configuration_invalid", `v2 request amount must be 0..${MAX_SAFE_INTEGER_V2} micro-units with a three-letter A-Z currency`);
     }

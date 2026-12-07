@@ -106,7 +106,7 @@ fn wire_refuses_an_out_of_range_integer_spelling_as_go_does() {
     let want = "wire: integer 10000000000000000 outside the safe-integer range [-(2^53-1), 2^53-1]";
     let cert = serde_json::to_string(&fx["cert_chain"][0]).unwrap();
     let bundle = serde_json::to_string(&fx["bundle"]).unwrap();
-    assert!(cert.contains("\"max_amount\":1e+16"), "{cert}");
+    assert!(cert.contains("\"max_amount\":1e+16"));
     assert!(decode_delegation_cert(cert.as_bytes()).is_ok());
     assert!(decode_proof_bundle(bundle.as_bytes()).is_ok());
     let cert = cert.replace("1e+16", "10000000000000000");

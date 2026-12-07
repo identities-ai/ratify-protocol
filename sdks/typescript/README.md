@@ -7,7 +7,7 @@
 
 Hybrid signatures: every signature is Ed25519 plus ML-DSA-65 (NIST FIPS 204), and both must verify, so a forger has to break both algorithms.
 
-Byte-identical interoperability with the Go, Python, Rust, and C/C++ reference implementations. Validated against the **119 canonical test vectors** on every CI run.
+Byte-identical interoperability with the Go, Python, Rust, and C/C++ reference implementations. Validated against the **150 canonical test vectors** on every CI run.
 
 ## What is Ratify Protocol?
 
@@ -174,7 +174,7 @@ Signed payloads follow Ratify's canonical JSON rules (see [SPEC.md §6](https://
 import { canonicalJSON, delegationSignBytes, challengeSignBytes } from "@identities-ai/ratify-protocol";
 ```
 
-These produce byte-identical output to the Go reference implementation. The `test/conformance.test.ts` suite runs the 119 published test vectors through the TS code and asserts byte-for-byte equivalence.
+These produce byte-identical output to the Go reference implementation. The `test/conformance.test.ts` suite runs the 150 published test vectors through the TS code and asserts byte-for-byte equivalence.
 
 ## Wire transport
 

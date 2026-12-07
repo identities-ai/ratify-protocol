@@ -126,7 +126,7 @@ assert _FIXTURE_FILES, f"no fixtures found in {FIXTURE_DIR}"
 
 @pytest.mark.parametrize("fixture_path", _FIXTURE_FILES, ids=lambda p: p.name)
 def test_fixture(fixture_path: Path):
-    with fixture_path.open() as f:
+    with fixture_path.open(encoding="utf-8") as f:
         fx = json.load(f)
     assert fx["protocol_version"] == 1
 

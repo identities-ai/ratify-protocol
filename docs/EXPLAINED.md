@@ -77,7 +77,7 @@ Two properties make it safe to hand down a sub-delegation chain. The `resource_i
 
 ## 6. SDK Provider Interfaces
 
-The verifier's cryptographic core (chain check, hybrid signature, scope intersection, constraint evaluation) is universal: every conformant SDK implements it identically, and the same 119 fixtures regenerate byte-identical across languages.
+The verifier's cryptographic core (chain check, hybrid signature, scope intersection, constraint evaluation) is universal: every conformant SDK implements it identically, and the same 150 fixtures regenerate byte-identical across languages.
 
 But three of the verifier's responsibilities are inherently operational, and a single static spec cannot pin them down:
 
@@ -130,6 +130,6 @@ specification does not prevent anyone from building or operating an adapter.
 
 ## 7. Implementation Status
 
-Ratify is an open protocol. Reference implementations exist in **Go**, **TypeScript**, **Python**, **Rust**, and **C/C++**. The 119 canonical test vectors in the `testvectors/v1/` suite ensure that any conformant implementation is byte-for-byte interoperable. Each SDK also ships a provider-test suite covering the three SPEC §17 hooks.
+Ratify is an open protocol. Reference implementations exist in **Go**, **TypeScript**, **Python**, **Rust**, and **C/C++**. The 150 canonical test vectors in the `testvectors/v1/` suite ensure that any conformant implementation is byte-for-byte interoperable. Each SDK also ships a provider-test suite covering the three SPEC §17 hooks.
 
 For the normative specification, see [`SPEC.md`](../SPEC.md).

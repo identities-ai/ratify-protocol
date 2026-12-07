@@ -49,7 +49,7 @@ _CERTS: list[tuple[str, dict]] = []
 _TOKENS: list[tuple[str, dict]] = []
 
 for _path in sorted(FIXTURE_DIR.glob("*.json")):
-    with _path.open() as _f:
+    with _path.open(encoding="utf-8") as _f:
         _fx = json.load(_f)
     if _path.name == "cross_sdk_vectors.json":
         for _v in _fx["vectors"]:
@@ -102,7 +102,7 @@ def test_token_round_trip(name: str, raw: dict):
 # The Python codec is fully strict, so every corpus case is a decode error.
 
 _NEGATIVE_CASES = json.loads(
-    (FIXTURE_DIR.parent / "wire-negative" / "cases.json").read_text()
+    (FIXTURE_DIR.parent / "wire-negative" / "cases.json").read_text(encoding="utf-8")
 )["cases"]
 assert len(_NEGATIVE_CASES) >= 10, "negative corpus too small"
 
@@ -120,12 +120,12 @@ def test_negative_wire_corpus(case: dict):
 # ----- Strictness: fail closed with field-specific errors -----
 
 def _load_bundle(file: str) -> dict:
-    with (FIXTURE_DIR / file).open() as f:
+    with (FIXTURE_DIR / file).open(encoding="utf-8") as f:
         return json.load(f)["bundle"]
 
 
 def _load_token() -> dict:
-    with (FIXTURE_DIR / "session_token_valid.json").open() as f:
+    with (FIXTURE_DIR / "session_token_valid.json").open(encoding="utf-8") as f:
         return json.load(f)["session_token"]["token"]
 
 
@@ -156,7 +156,7 @@ def test_rejects_unknown_field_on_pub_key():
 
 
 def test_rejects_unknown_field_on_constraint():
-    with (FIXTURE_DIR / "constraint_geo_circle_inside.json").open() as f:
+    with (FIXTURE_DIR / "constraint_geo_circle_inside.json").open(encoding="utf-8") as f:
         raw = json.load(f)["bundle"]
     raw["delegations"][0]["constraints"][0]["altitude"] = 10
     with pytest.raises(ValueError, match=r'constraints\[0\]: unknown field "altitude"'):
@@ -231,7 +231,7 @@ def test_rejects_non_integer_lexical_forms_on_integer_fields():
 
 
 def test_float_constraint_fields_still_accept_fraction_and_exponent_forms():
-    with (FIXTURE_DIR / "constraint_geo_circle_inside.json").open() as f:
+    with (FIXTURE_DIR / "constraint_geo_circle_inside.json").open(encoding="utf-8") as f:
         raw = json.load(f)["bundle"]
     doc = re.sub(r'"radius_m": [0-9.]+', '"radius_m": 5e2', json.dumps(raw))
     bundle = decode_proof_bundle(doc)  # must not raise

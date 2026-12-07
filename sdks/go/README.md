@@ -7,7 +7,7 @@
 
 Hybrid signatures: every signature is Ed25519 plus ML-DSA-65 (NIST FIPS 204), and both must verify, so a forger has to break both algorithms.
 
-Byte-identical interoperability with the TypeScript, Python, Rust, and C/C++ reference implementations. Validated against the **119 canonical test vectors** on every CI run.
+Byte-identical interoperability with the TypeScript, Python, Rust, and C/C++ reference implementations. Validated against the **150 canonical test vectors** on every CI run.
 
 ## What is Ratify Protocol?
 

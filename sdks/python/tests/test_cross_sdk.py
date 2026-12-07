@@ -50,7 +50,7 @@ def _b64d(s: str) -> bytes:
     return base64.b64decode(s)
 
 
-with VECTOR_PATH.open() as f:
+with VECTOR_PATH.open(encoding="utf-8") as f:
     _DOC = json.load(f)
 
 _VECTORS = _DOC["vectors"]

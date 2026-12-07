@@ -78,6 +78,8 @@ type ConstraintV2 struct {
 // max_amount_micros. max_rate and ratify.receiver_audience are evaluated by
 // their dedicated post-status stages, not from this context.
 type ConstraintContextV2 struct {
+	// HasAmount establishes that the amount was supplied: with it set,
+	// RequestedAmountMicros is the requested amount, including an explicit 0.
 	RequestedAmountMicros int64
 	RequestedCurrency     string
 	HasAmount             bool

@@ -345,7 +345,9 @@ def _valid_location(lat: Any, lon: Any) -> bool:
 
 
 def _parse_hhmm(s: str) -> int | None:
-    if len(s) != 5 or s[2] != ":":
+    # Exactly two ASCII digits, a colon, two ASCII digits. int() alone would
+    # accept "+9", " 9" and full-width digits such as "\uff10\uff19".
+    if len(s) != 5 or s[2] != ":" or not all(ch in "0123456789" for ch in s[:2] + s[3:]):
         return None
     try:
         h = int(s[:2])

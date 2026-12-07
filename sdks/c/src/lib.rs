@@ -417,6 +417,27 @@ pub struct RatifyVerifyResult(pub(crate) VerifyResult);
 // Internal helpers
 // ============================================================================
 
+/// Parse v1 wire JSON as Go's wire check does: an integer token outside
+/// the safe-integer range is refused in any field (SPEC §6.2), including a
+/// float field spelled `10000000000000000`, which serde alone would read.
+pub(crate) fn wire_from_str<T: serde::de::DeserializeOwned>(s: &str) -> Result<T, serde_json::Error> {
+    ratify_protocol::check_wire_integer_domain(s.as_bytes())
+        .map_err(<serde_json::Error as serde::de::Error>::custom)?;
+    serde_json::from_str(s)
+}
+
+/// Serialize v1 wire JSON as Go's encoders do: never emit an integer beyond
+/// the safe-integer range (SPEC §6.2). Serde writes a float of 1e16 with an
+/// exponent, where Go writes (and so refuses) an integer token, so the check
+/// runs on the canonical form of the output, not on serde's text.
+pub(crate) fn wire_to_string<T: serde::Serialize>(v: &T) -> Result<String, serde_json::Error> {
+    let out = serde_json::to_string(v)?;
+    let value: serde_json::Value = serde_json::from_str(&out)?;
+    ratify_protocol::canonical::canonical_json(&value)
+        .map_err(<serde_json::Error as serde::ser::Error>::custom)?;
+    Ok(out)
+}
+
 /// Write a sanitised (null-byte–safe) error message to `*err_out`.
 fn set_err(err_out: *mut *mut c_char, msg: &str) {
     if err_out.is_null() {
@@ -748,7 +769,7 @@ pub unsafe extern "C" fn ratify_human_root_to_json(
             set_err(err_out, "handle is null");
             return std::ptr::null_mut();
         }
-        match serde_json::to_string(&(*handle).0) {
+        match crate::wire_to_string(&(*handle).0) {
             Ok(s) => new_cstring(&s),
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -782,7 +803,7 @@ pub unsafe extern "C" fn ratify_human_root_pub_key_json(
             set_err(err_out, "handle is null");
             return std::ptr::null_mut();
         }
-        match serde_json::to_string(&(*handle).0.public_key) {
+        match crate::wire_to_string(&(*handle).0.public_key) {
             Ok(s) => new_cstring(&s),
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -898,7 +919,7 @@ pub unsafe extern "C" fn ratify_delegation_issue(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            let scopes: Vec<String> = match serde_json::from_str(&scopes_str) {
+            let scopes: Vec<String> = match crate::wire_from_str(&scopes_str) {
                 Ok(v) => v,
                 Err(e) => {
                     set_err(err_out, &format!("scopes_json: {e}"));
@@ -968,7 +989,7 @@ pub unsafe extern "C" fn ratify_delegation_cert_to_json(
             set_err(err_out, "handle is null");
             return std::ptr::null_mut();
         }
-        match serde_json::to_string(&(*handle).0) {
+        match crate::wire_to_string(&(*handle).0) {
             Ok(s) => new_cstring(&s),
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -1067,7 +1088,7 @@ pub unsafe extern "C" fn ratify_proof_bundle_create(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            let cert: DelegationCert = match serde_json::from_str(&cert_str) {
+            let cert: DelegationCert = match crate::wire_from_str(&cert_str) {
                 Ok(c) => c,
                 Err(e) => {
                     set_err(err_out, &format!("cert_json: {e}"));
@@ -1135,7 +1156,7 @@ pub unsafe extern "C" fn ratify_proof_bundle_create_with_context(
                 Some(s) => s,
                 None => return RatifyStatus::RatifyErrJson,
             };
-            let cert: DelegationCert = match serde_json::from_str(&cert_str) {
+            let cert: DelegationCert = match crate::wire_from_str(&cert_str) {
                 Ok(c) => c,
                 Err(e) => {
                     set_err(err_out, &format!("cert_json: {e}"));
@@ -1175,7 +1196,7 @@ pub unsafe extern "C" fn ratify_proof_bundle_to_json(
             set_err(err_out, "handle is null");
             return std::ptr::null_mut();
         }
-        match serde_json::to_string(&(*handle).0) {
+        match crate::wire_to_string(&(*handle).0) {
             Ok(s) => new_cstring(&s),
             Err(e) => {
                 set_err(err_out, &e.to_string());
@@ -1394,7 +1415,7 @@ pub unsafe extern "C" fn ratify_verify_bundle_opts_v2(
                 return RatifyStatus::RatifyOk;
             }
 
-            let bundle: ProofBundle = match serde_json::from_str(&bundle_str) {
+            let bundle: ProofBundle = match crate::wire_from_str(&bundle_str) {
                 Ok(b) => b,
                 Err(e) => {
                     set_err(err_out, &format!("bundle_json: {e}"));
@@ -1627,4 +1648,17 @@ pub extern "C" fn ratify_expires_at_is_no_expiry(expires_at_unix: i64) -> bool {
         || false,
         move || expires_at_unix == ratify_protocol::NO_EXPIRY_SENTINEL,
     )
+}
+
+#[cfg(test)]
+mod wire_integer_domain_tests {
+    /// Serde writes a float of 1e16 as `1e16`, which a plain token scan would
+    /// pass; Go writes and refuses `10000000000000000` (SPEC §6.2).
+    #[test]
+    fn wire_to_string_refuses_what_go_refuses() {
+        let refused = super::wire_to_string(&serde_json::json!({ "max_amount": 1e16 })).unwrap_err();
+        assert!(refused.to_string().contains("integer 10000000000000000 outside the safe-integer range"), "{refused}");
+        assert!(super::wire_to_string(&serde_json::json!({ "max_amount": 1e21, "n": 9007199254740991i64 })).is_ok());
+        assert!(super::wire_to_string(&serde_json::json!({ "n": 9007199254740992i64 })).is_err());
+    }
 }

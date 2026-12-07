@@ -33,7 +33,7 @@ zeroize = "1.8"
 # of a mixed rotation, both inside typed signing only (build plan §4.2).
 fips204 = "0.5.0"
 ed25519-dalek = "3.0"
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 base64 = "0.22"
 
 [dev-dependencies]

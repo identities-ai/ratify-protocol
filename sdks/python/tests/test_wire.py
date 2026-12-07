@@ -47,14 +47,21 @@ def _canonical_text(value) -> str:
 _BUNDLES: list[tuple[str, dict]] = []
 _CERTS: list[tuple[str, dict]] = []
 _TOKENS: list[tuple[str, dict]] = []
+_UNENCODABLE: list[tuple[str, dict]] = []
 
 for _path in sorted(FIXTURE_DIR.glob("*.json")):
-    with _path.open() as _f:
+    with _path.open(encoding="utf-8") as _f:
         _fx = json.load(_f)
     if _path.name == "cross_sdk_vectors.json":
         for _v in _fx["vectors"]:
             if _v["kind"] == "bundle_hash":
                 _BUNDLES.append((f"{_path.name}:{_v['name']}", _v["input"]["bundle"]))
+        continue
+    # A fixture whose expected sign bytes are empty carries a cert with no
+    # canonical form (a bound beyond the safe-integer range): it decodes, but
+    # encoding it must fail rather than emit an integer strict decoders reject.
+    if "" in (_fx.get("expected", {}).get("delegation_sign_bytes_hex") or []):
+        _UNENCODABLE.append((_path.name, _fx))
         continue
     if _fx.get("bundle"):
         _BUNDLES.append((_path.name, _fx["bundle"]))
@@ -81,6 +88,26 @@ def test_bundle_round_trip(name: str, raw: dict):
     assert decode_proof_bundle(encode_proof_bundle(bundle)) == bundle
 
 
+def test_unencodable_corpus_is_present():
+    assert _UNENCODABLE
+
+
+@pytest.mark.parametrize("name,fx", _UNENCODABLE, ids=[n for n, _ in _UNENCODABLE])
+def test_cert_beyond_safe_integer_decodes_but_does_not_encode(name: str, fx: dict):
+    bundle = decode_proof_bundle(json.dumps(fx["bundle"]))
+    with pytest.raises(ValueError, match="safe-integer range"):
+        encode_proof_bundle(bundle)
+    # Only the certs whose expected sign bytes are empty lack a canonical
+    # form; any other cert in the chain must still round-trip.
+    for raw, want in zip(fx["cert_chain"], fx["expected"]["delegation_sign_bytes_hex"]):
+        cert = decode_delegation_cert(json.dumps(raw))
+        if want == "":
+            with pytest.raises(ValueError, match="safe-integer range"):
+                encode_delegation_cert(cert)
+        else:
+            assert encode_delegation_cert(cert) == _canonical_text(raw)
+
+
 @pytest.mark.parametrize("name,raw", _CERTS, ids=[n for n, _ in _CERTS])
 def test_cert_round_trip(name: str, raw: dict):
     canon = _canonical_text(raw)
@@ -102,7 +129,7 @@ def test_token_round_trip(name: str, raw: dict):
 # The Python codec is fully strict, so every corpus case is a decode error.
 
 _NEGATIVE_CASES = json.loads(
-    (FIXTURE_DIR.parent / "wire-negative" / "cases.json").read_text()
+    (FIXTURE_DIR.parent / "wire-negative" / "cases.json").read_text(encoding="utf-8")
 )["cases"]
 assert len(_NEGATIVE_CASES) >= 10, "negative corpus too small"
 
@@ -120,12 +147,12 @@ def test_negative_wire_corpus(case: dict):
 # ----- Strictness: fail closed with field-specific errors -----
 
 def _load_bundle(file: str) -> dict:
-    with (FIXTURE_DIR / file).open() as f:
+    with (FIXTURE_DIR / file).open(encoding="utf-8") as f:
         return json.load(f)["bundle"]
 
 
 def _load_token() -> dict:
-    with (FIXTURE_DIR / "session_token_valid.json").open() as f:
+    with (FIXTURE_DIR / "session_token_valid.json").open(encoding="utf-8") as f:
         return json.load(f)["session_token"]["token"]
 
 
@@ -156,7 +183,7 @@ def test_rejects_unknown_field_on_pub_key():
 
 
 def test_rejects_unknown_field_on_constraint():
-    with (FIXTURE_DIR / "constraint_geo_circle_inside.json").open() as f:
+    with (FIXTURE_DIR / "constraint_geo_circle_inside.json").open(encoding="utf-8") as f:
         raw = json.load(f)["bundle"]
     raw["delegations"][0]["constraints"][0]["altitude"] = 10
     with pytest.raises(ValueError, match=r'constraints\[0\]: unknown field "altitude"'):
@@ -231,7 +258,7 @@ def test_rejects_non_integer_lexical_forms_on_integer_fields():
 
 
 def test_float_constraint_fields_still_accept_fraction_and_exponent_forms():
-    with (FIXTURE_DIR / "constraint_geo_circle_inside.json").open() as f:
+    with (FIXTURE_DIR / "constraint_geo_circle_inside.json").open(encoding="utf-8") as f:
         raw = json.load(f)["bundle"]
     doc = re.sub(r'"radius_m": [0-9.]+', '"radius_m": 5e2', json.dumps(raw))
     bundle = decode_proof_bundle(doc)  # must not raise
@@ -361,8 +388,9 @@ def test_rejects_issued_at_beyond_safe_integer_bounds():
     for outside in (2**53, -(2**53)):
         raw = _load_token()
         raw["issued_at"] = outside
+        # Go's wire check refuses the token before any field is read.
         with pytest.raises(
-            ValueError, match="issued_at: integer outside the safe-integer range"
+            ValueError, match=f"wire: integer {outside} outside the safe-integer range"
         ):
             decode_session_token(json.dumps(raw))
 

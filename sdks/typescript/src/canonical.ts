@@ -25,7 +25,7 @@ function encodeValue(v: unknown): string {
   if (v === null || v === undefined) return "null";
   if (typeof v === "boolean") return v ? "true" : "false";
   if (typeof v === "number") return encodeNumber(v);
-  if (typeof v === "bigint") return v.toString(10);
+  if (typeof v === "bigint") return encodeInteger(v.toString(10), v > MAX_SAFE_BIG || v < -MAX_SAFE_BIG);
   if (typeof v === "string") return encodeString(v);
   if (v instanceof Uint8Array) return encodeString(base64StandardEncode(v));
   if (Array.isArray(v)) return encodeArray(v);
@@ -37,14 +37,34 @@ function encodeNumber(n: number): string {
   if (!Number.isFinite(n)) {
     throw new Error("canonical JSON: non-finite number");
   }
-  // Integers in safe range: exact decimal representation.
-  if (Number.isInteger(n) && Math.abs(n) <= Number.MAX_SAFE_INTEGER) {
-    return n.toString(10);
+  // ECMAScript Number::toString is the RFC 8785 number form (SPEC §6.1).
+  const s = n.toString();
+  // A whole number from 2^53 up to 1e21 comes out as an integer token, and
+  // canonical JSON may not carry an integer beyond 2^53-1 (SPEC §6.2). Go
+  // refuses it, so this does too. 1e21 and above use an exponent.
+  return encodeInteger(s, Number.isInteger(n) && Math.abs(n) > Number.MAX_SAFE_INTEGER && !/[eE.]/.test(s));
+}
+
+const MAX_SAFE_BIG = BigInt(Number.MAX_SAFE_INTEGER);
+
+/**
+ * An integer field of a signed object (a Go int64 field). A float field may
+ * carry 1e21, written 1e+21, but an integer field has no such form, and a
+ * fraction is no integer at all, so both are refused here (SPEC §6.2).
+ */
+export function canonicalInt<T>(v: T): T {
+  if (typeof v === "bigint" || (typeof v === "number" && Number.isSafeInteger(v))) return v;
+  if (typeof v === "number" && Number.isInteger(v)) {
+    throw new Error(`canonical JSON: integer ${v} outside the safe-integer range [-(2^53-1), 2^53-1]`);
   }
-  // Non-integer path: v1 signable fields don't use floats, but support defensively.
-  // ECMAScript ToString is the closest portable spec; other implementers SHOULD
-  // avoid floats in signable fields.
-  return n.toString();
+  throw new Error(`canonical JSON: expected an integer, got ${String(v)}`);
+}
+
+function encodeInteger(s: string, outOfRange: boolean): string {
+  if (outOfRange) {
+    throw new Error(`canonical JSON: integer ${s} outside the safe-integer range [-(2^53-1), 2^53-1]`);
+  }
+  return s;
 }
 
 function encodeArray(arr: unknown[]): string {

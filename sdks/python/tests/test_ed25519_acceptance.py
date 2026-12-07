@@ -77,7 +77,7 @@ def test_v1_helper_is_a_copy_of_the_v2_helper():
     # v1 never imports v2, so the strict helper is copied; the code after the
     # module docstring must stay identical.
     def body(path: Path) -> str:
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         return text[text.index("from __future__"):]
 
     assert body(SRC / "_ed25519_strict.py") == body(SRC / "v2" / "_ed25519_strict.py")

@@ -262,7 +262,7 @@ export async function buildVerifyRequest(inputs: Any, bundle: Uint8Array, counts
   if (c) {
     req.context = {
       hasResource: c.has_resource ?? false, requestedResourceID: c.requested_resource_id ?? "", requestedPath: c.requested_path ?? "",
-      hasAmount: c.has_amount ?? false, requestedAmountMicros: c.requested_amount_micros ?? 0, requestedCurrency: c.requested_currency ?? "",
+      hasAmount: c.has_amount ?? false, requestedAmountMicros: c.requested_amount_micros, requestedCurrency: c.requested_currency ?? "",
       extensionCounts: c.extension_counts ? new Map(Object.entries<number>(c.extension_counts)) : null,
       extensionValues: c.extension_values ? new Map(Object.entries<string>(c.extension_values)) : null,
     };

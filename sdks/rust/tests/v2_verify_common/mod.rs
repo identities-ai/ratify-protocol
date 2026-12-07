@@ -374,7 +374,15 @@ pub fn build_verify_request(
             requested_resource_id: s(&c["requested_resource_id"]),
             requested_path: s(&c["requested_path"]),
             has_amount: b(&c["has_amount"]),
-            requested_amount_micros: i(&c["requested_amount_micros"]),
+            // has_amount establishes presence in the Rust context, so an
+            // absent amount with has_amount cannot be expressed; refuse it
+            // rather than read it as 0.
+            requested_amount_micros: match &c["requested_amount_micros"] {
+                Value::Null if b(&c["has_amount"]) => {
+                    panic!("has_amount without requested_amount_micros")
+                }
+                v => i(v),
+            },
             requested_currency: s(&c["requested_currency"]),
             extension_counts: c["extension_counts"]
                 .as_object()

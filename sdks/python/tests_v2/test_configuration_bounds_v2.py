@@ -255,3 +255,19 @@ def test_interpreter_cancellation_propagates(attribute, exc_type):
     # provider failure, so they are never turned into a committed result.
     with pytest.raises(exc_type):
         _run(_ordering_vector(CONTAINMENT[attribute]), attribute, exc_type)
+
+
+def test_harness_passes_an_absent_amount_through():
+    # The shared-vector harness must hand an absent requested_amount_micros
+    # to the SDK as absent, so that SPEC-v2 §5.2 validation runs (an absent
+    # amount read as 0 would pass max_amount 0 in this vector).
+    v = dict(next(x for x in ORDERING["vectors"] if x["name"] == "amount_zero_zero"))
+    v["request_context"] = {"has_resource": False, "has_amount": True, "requested_currency": "USD"}
+    counts = Counts()
+    req, cb, _ = build_verify_request(v, b64(ORDERING["bundles_b64"][v["bundle"]]), counts)
+    claimed_at = v["now"] + v.get("claim_time_offset", 0)
+    cb.claim_store = ScriptedClaimStore(v.get("claim_store", ""), claimed_at,
+                                        claimed_at + v.get("finalize_time_offset", 0), counts)
+    outcome = verify_proof_bundle_v2(BACKGROUND, req, cb)
+    assert (outcome.stage, outcome.error_class, counts.claim) == (
+        V2_STAGE_PREFLIGHT, V2ErrorClass.CONFIGURATION_INVALID, 0), outcome.error

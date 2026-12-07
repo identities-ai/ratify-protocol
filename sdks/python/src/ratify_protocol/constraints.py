@@ -111,7 +111,9 @@ def _evaluate_constraint(
             return _non_finite_params(t)
         if not _valid_location(ctx.current_lat, ctx.current_lon):
             return _INVALID_LOCATION
-        d = _haversine_meters(ctx.current_lat, ctx.current_lon, c.lat, c.lon)
+        # float() after validation: a Decimal or Fraction location is
+        # accepted, but the trigonometry below needs binary floats.
+        d = _haversine_meters(float(ctx.current_lat), float(ctx.current_lon), c.lat, c.lon)
         if not (d <= c.radius_m):
             return f"outside allowed radius: {d:.1f}m > {c.radius_m:.1f}m"
         return None
@@ -131,7 +133,7 @@ def _evaluate_constraint(
         # documents the v1 small-region limitation; geodesic semantics are v2.
         if _polygon_spans_antimeridian(c.points):
             return "geo_polygon spans >180° longitude — v1 semantics are undefined for anti-meridian-crossing polygons (see SPEC §5.7.2)"
-        if not _point_in_polygon(ctx.current_lat, ctx.current_lon, c.points):
+        if not _point_in_polygon(float(ctx.current_lat), float(ctx.current_lon), c.points):
             return "outside allowed polygon"
         return None
 

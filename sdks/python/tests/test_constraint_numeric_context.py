@@ -1,0 +1,86 @@
+"""v1 constraint evaluation must refuse unusable numeric context.
+
+NaN compares false against every bound, so a check written as "deny if the
+value exceeds the maximum" grants a NaN. The shared vectors pin the wire
+behaviour; these tests cover what JSON vectors cannot carry: Python numeric
+types (Decimal, Fraction, bool), non-numbers from untyped callers, and
+constraints whose own parameters are not finite.
+"""
+
+from __future__ import annotations
+
+import math
+from decimal import Decimal
+from fractions import Fraction
+
+import pytest
+
+from ratify_protocol.constraints import _evaluate_constraint
+from ratify_protocol.types import Constraint, VerifierContext
+
+NOW = 1_800_000_000
+CIRCLE = Constraint(type="geo_circle", lat=6.25, lon=-75.56, radius_m=1000)
+POLYGON = Constraint(
+    type="geo_polygon",
+    points=[[6.0, -76.0], [6.0, -75.5], [6.5, -75.5], [6.5, -76.0]],
+)
+AMOUNT = Constraint(type="max_amount", max_amount=100, currency="USD")
+SPEED = Constraint(type="max_speed_mps", max_mps=10)
+
+INVALID_LOCATION = (
+    "invalid current location: latitude must be within [-90, 90] "
+    "and longitude within [-180, 180]"
+)
+
+
+def ev(c: Constraint, ctx: VerifierContext) -> str | None:
+    return _evaluate_constraint(c, "cert", ctx, NOW)
+
+
+@pytest.mark.parametrize("num", [Decimal, Fraction, float])
+def test_exact_numeric_types_evaluate_without_raising(num):
+    # A Decimal location must be judged, not crash the trigonometry.
+    inside = VerifierContext(current_lat=num("6.25"), current_lon=num("-75.56"))
+    assert ev(CIRCLE, inside) is None
+    assert ev(POLYGON, VerifierContext(current_lat=num("6.25"), current_lon=num("-75.75"))) is None
+    assert ev(AMOUNT, VerifierContext(requested_amount=num("99.5"), requested_currency="USD")) is None
+    over = ev(AMOUNT, VerifierContext(requested_amount=num("100.01"), requested_currency="USD"))
+    assert over is not None and over.startswith("amount 100.01 USD exceeds")
+
+
+@pytest.mark.parametrize(
+    "bad", [Decimal("NaN"), Decimal("sNaN"), Decimal("Infinity"), True, "5", object()]
+)
+def test_unusable_amount_is_denied(bad):
+    ctx = VerifierContext(requested_amount=bad, requested_currency="USD")
+    assert ev(AMOUNT, ctx) == "invalid requested amount: must be a finite, non-negative number"
+
+
+@pytest.mark.parametrize("lat", [math.nan, math.inf, Decimal("NaN"), True, "6.25", 90.0001, -366.25])
+def test_unusable_location_is_denied(lat):
+    ctx = VerifierContext(current_lat=lat, current_lon=-75.56)
+    assert ev(CIRCLE, ctx) == INVALID_LOCATION
+    assert ev(POLYGON, ctx) == INVALID_LOCATION
+
+
+def test_negative_zero_is_a_valid_value():
+    assert ev(SPEED, VerifierContext(current_speed_mps=-0.0)) is None
+    assert ev(AMOUNT, VerifierContext(requested_amount=-0.0, requested_currency="USD")) is None
+
+
+@pytest.mark.parametrize(
+    "c",
+    [
+        Constraint(type="max_amount", max_amount=math.nan, currency="USD"),
+        Constraint(type="max_speed_mps", max_mps=math.inf),
+        Constraint(type="geo_circle", lat=6.25, lon=-75.56, radius_m=math.nan),
+        Constraint(type="geo_polygon", points=[[6.0, -76.0], [math.nan, -75.5], [6.5, -75.5]]),
+        Constraint(type="geo_bbox", min_lat=6.0, max_lat=6.5, min_lon=-76.0, max_lon=-75.5, max_alt_m=math.nan),
+    ],
+)
+def test_non_finite_constraint_parameters_are_denied(c):
+    ctx = VerifierContext(
+        current_lat=6.25, current_lon=-75.56, current_alt_m=10,
+        current_speed_mps=1, requested_amount=1, requested_currency="USD",
+    )
+    assert ev(c, ctx) == f"malformed {c.type}: parameters must be finite numbers"

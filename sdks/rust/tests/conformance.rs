@@ -66,10 +66,15 @@ struct Ed25519AcceptanceCase {
 
 #[derive(Debug, Default, Deserialize)]
 struct FixtureVerifierContext {
+    #[serde(default, deserialize_with = "fixture_number")]
     current_lat: Option<f64>,
+    #[serde(default, deserialize_with = "fixture_number")]
     current_lon: Option<f64>,
+    #[serde(default, deserialize_with = "fixture_number")]
     current_alt_m: Option<f64>,
+    #[serde(default, deserialize_with = "fixture_number")]
     current_speed_mps: Option<f64>,
+    #[serde(default, deserialize_with = "fixture_number")]
     requested_amount: Option<f64>,
     #[serde(default)]
     requested_currency: String,
@@ -78,6 +83,27 @@ struct FixtureVerifierContext {
     requested_resource_id: String,
     #[serde(default)]
     requested_path: String,
+}
+
+/// JSON has no NaN or infinity; the generator writes non-finite context
+/// numbers as the strings "NaN", "Infinity" and "-Infinity".
+fn fixture_number<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum FixtureNumber {
+        Num(f64),
+        Str(String),
+    }
+    match Option::<FixtureNumber>::deserialize(d)? {
+        None => Ok(None),
+        Some(FixtureNumber::Num(v)) => Ok(Some(v)),
+        Some(FixtureNumber::Str(s)) => match s.as_str() {
+            "NaN" => Ok(Some(f64::NAN)),
+            "Infinity" => Ok(Some(f64::INFINITY)),
+            "-Infinity" => Ok(Some(f64::NEG_INFINITY)),
+            other => Err(serde::de::Error::custom(format!("bad fixture number {other:?}"))),
+        },
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -229,8 +255,19 @@ fn run_verify_fixture(fx: &Fixture) {
 
     // Canonical signing bytes per cert.
     for (i, cert) in chain.iter().enumerate() {
-        let got = hex_encode(&delegation_sign_bytes(cert));
         let want = &fx.expected.delegation_sign_bytes_hex[i];
+        // An empty expected entry means the cert has no canonical bytes:
+        // building them must fail.
+        if want.is_empty() {
+            let err = delegation_sign_bytes(cert).expect_err("sign bytes must fail");
+            assert!(
+                err.contains("outside the safe-integer range"),
+                "cert {} in fixture {}: {}",
+                i, fx.name, err
+            );
+            continue;
+        }
+        let got = hex_encode(&delegation_sign_bytes(cert).expect("sign bytes"));
         assert_eq!(
             &got, want,
             "cert {} canonical sign bytes drift in fixture {}",
@@ -398,7 +435,7 @@ fn run_scope_fixture(fx: &Fixture) {
 fn run_revocation_fixture(fx: &Fixture) {
     let raw = fx.revocation_list.as_ref().expect("revocation_list");
     let list = parse_rev(raw);
-    let got = hex_encode(&revocation_sign_bytes(&list));
+    let got = hex_encode(&revocation_sign_bytes(&list).expect("sign bytes"));
     let want = fx
         .expected
         .revocation_sign_bytes_hex
@@ -422,7 +459,7 @@ fn run_session_token_fixture(fx: &Fixture) {
         .expect("session_token fixture missing session_token block");
     let token: SessionToken =
         serde_json::from_value(st.token.clone()).expect("parse session_token");
-    let got_sign = hex_encode(&session_token_sign_bytes(&token));
+    let got_sign = hex_encode(&session_token_sign_bytes(&token).expect("sign bytes"));
     let want_sign = fx
         .expected
         .session_token_sign_bytes_hex
@@ -495,7 +532,7 @@ fn run_transaction_receipt_fixture(fx: &Fixture) {
         serde_json::from_value(raw.clone()).expect("parse transaction_receipt");
 
     // Cross-check canonical signing bytes.
-    let got_sign = hex_encode(&transaction_receipt_sign_bytes(&receipt));
+    let got_sign = hex_encode(&transaction_receipt_sign_bytes(&receipt).expect("sign bytes"));
     let want_sign = fx
         .expected
         .receipt_sign_bytes_hex
@@ -532,7 +569,7 @@ fn run_transaction_receipt_fixture(fx: &Fixture) {
 fn run_revocation_push_fixture(fx: &Fixture) {
     let raw = fx.revocation_push.as_ref().expect("revocation_push");
     let push: RevocationPush = serde_json::from_value(raw.clone()).expect("parse revocation_push");
-    let got = hex_encode(&revocation_push_sign_bytes(&push));
+    let got = hex_encode(&revocation_push_sign_bytes(&push).expect("sign bytes"));
     let want = fx
         .expected
         .revocation_push_sign_bytes_hex
@@ -579,7 +616,7 @@ fn run_revocation_push_fixture(fx: &Fixture) {
 fn run_witness_entry_fixture(fx: &Fixture) {
     let raw = fx.witness_entry.as_ref().expect("witness_entry");
     let entry: WitnessEntry = serde_json::from_value(raw.clone()).expect("parse witness_entry");
-    let got = hex_encode(&witness_entry_sign_bytes(&entry));
+    let got = hex_encode(&witness_entry_sign_bytes(&entry).expect("sign bytes"));
     let want = fx
         .expected
         .witness_entry_sign_bytes_hex
@@ -622,7 +659,7 @@ fn run_witness_entry_fixture(fx: &Fixture) {
 fn run_key_rotation_fixture(fx: &Fixture) {
     let raw = fx.key_rotation.as_ref().expect("key_rotation");
     let stmt = parse_key_rotation(raw);
-    let got = hex_encode(&key_rotation_sign_bytes(&stmt));
+    let got = hex_encode(&key_rotation_sign_bytes(&stmt).expect("sign bytes"));
     let want = fx
         .expected
         .key_rotation_sign_bytes_hex

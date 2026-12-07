@@ -565,7 +565,10 @@ def verify_transaction_receipt(
             )
 
     # Canonical signable bytes
-    signable = transaction_receipt_sign_bytes(receipt)
+    try:
+        signable = transaction_receipt_sign_bytes(receipt)
+    except ValueError as e:
+        return TransactionReceiptResult(valid=False, error_reason=f"signable_serialize: {e}")
 
     party_results: list[VerifyResult] = []
     for p in receipt.parties:

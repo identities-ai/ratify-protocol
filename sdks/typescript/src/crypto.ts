@@ -13,7 +13,7 @@ import * as ed from "@noble/ed25519";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { hmac } from "@noble/hashes/hmac.js";
-import { canonicalJSON, hexEncode } from "./canonical.js";
+import { canonicalJSON, hexEncode, canonicalInt } from "./canonical.js";
 import { MAX_AGENT_NAME_LENGTH_BYTES, MAX_CONSTRAINTS_PER_CERT, MAX_SCOPES_PER_CERT, MAX_SCOPE_LENGTH_BYTES } from "./types.js";
 import {
   isCanonicalConstraintType,
@@ -169,14 +169,14 @@ export function delegationSignBytes(cert: DelegationCert): Uint8Array {
   const signable = {
     cert_id: cert.cert_id,
     constraints: (cert.constraints ?? []).map(canonicalConstraintDict),
-    expires_at: cert.expires_at,
-    issued_at: cert.issued_at,
+    expires_at: canonicalInt(cert.expires_at),
+    issued_at: canonicalInt(cert.issued_at),
     issuer_id: cert.issuer_id,
     issuer_pub_key: cert.issuer_pub_key,
     scope: cert.scope,
     subject_id: cert.subject_id,
     subject_pub_key: cert.subject_pub_key,
-    version: cert.version,
+    version: canonicalInt(cert.version),
   };
   return canonicalJSON(signable);
 }
@@ -222,8 +222,8 @@ export function canonicalConstraintDict(c: Constraint): Record<string, unknown> 
       out.max_amount = c.max_amount ?? 0;
       break;
     case "max_rate":
-      out.count = c.count ?? 0;
-      out.window_s = c.window_s ?? 0;
+      out.count = canonicalInt(c.count ?? 0);
+      out.window_s = canonicalInt(c.window_s ?? 0);
       break;
     case "resource_path": {
       // SPEC §5.7.3. resource_id is required; path_prefix is omitted when
@@ -314,7 +314,7 @@ export function revocationSignBytes(list: RevocationList): Uint8Array {
   const signable = {
     issuer_id: list.issuer_id,
     revoked_certs: list.revoked_certs,
-    updated_at: list.updated_at,
+    updated_at: canonicalInt(list.updated_at),
   };
   return canonicalJSON(signable);
 }
@@ -327,8 +327,8 @@ export function keyRotationSignBytes(stmt: KeyRotationStatement): Uint8Array {
     old_id: stmt.old_id,
     old_pub_key: stmt.old_pub_key,
     reason: stmt.reason,
-    rotated_at: stmt.rotated_at,
-    version: stmt.version,
+    rotated_at: canonicalInt(stmt.rotated_at),
+    version: canonicalInt(stmt.version),
   };
   return canonicalJSON(signable);
 }
@@ -455,7 +455,16 @@ export async function issueDelegation(
 export async function verifyDelegationSignatureE(
   cert: DelegationCert,
 ): Promise<string | null> {
-  return verifyBoth(delegationSignBytes(cert), cert.signature, cert.issuer_pub_key);
+  let data: Uint8Array;
+  try {
+    data = delegationSignBytes(cert);
+  } catch (e) {
+    // A cert with no canonical bytes (a constraint bound beyond the
+    // safe-integer range, for example) fails the signature check, as in Go;
+    // it never escapes Verify as an exception.
+    return `serializing delegation for verification: ${e instanceof Error ? e.message : String(e)}`;
+  }
+  return verifyBoth(data, cert.signature, cert.issuer_pub_key);
 }
 
 /** Verify a DelegationCert's hybrid signature. True iff both components verify. */
@@ -532,12 +541,34 @@ export async function issueRevocationList(
 }
 
 /** Verify a RevocationList's hybrid signature. True iff both components verify. */
+/** The message of a thrown value. */
+function errorMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+// Verify over bytes that may have no canonical form (an integer beyond the
+// safe-integer range, SPEC §6.2). As in Go, that fails the check instead of
+// throwing out of the verifier.
+async function verifyBothOrFail(
+  bytes: () => Uint8Array,
+  sig: HybridSignature,
+  pub: HybridPublicKey,
+): Promise<string | null> {
+  let data: Uint8Array;
+  try {
+    data = bytes();
+  } catch (e) {
+    return `serializing for verification: ${errorMessage(e)}`;
+  }
+  return verifyBoth(data, sig, pub);
+}
+
 export async function verifyRevocationList(
   list: RevocationList,
   issuerPublicKey: HybridPublicKey,
 ): Promise<boolean> {
   return (
-    (await verifyBoth(revocationSignBytes(list), list.signature, issuerPublicKey)) === null
+    (await verifyBothOrFail(() => revocationSignBytes(list), list.signature, issuerPublicKey)) === null
   );
 }
 
@@ -550,8 +581,8 @@ export function revocationPushSignBytes(push: RevocationPush): Uint8Array {
   const signable = {
     entries: push.entries ?? [],
     issuer_id: push.issuer_id,
-    pushed_at: push.pushed_at,
-    seq_no: push.seq_no,
+    pushed_at: canonicalInt(push.pushed_at),
+    seq_no: canonicalInt(push.seq_no),
   };
   return canonicalJSON(signable);
 }
@@ -570,7 +601,7 @@ export async function verifyRevocationPush(
   issuerPublicKey: HybridPublicKey,
 ): Promise<boolean> {
   return (
-    (await verifyBoth(revocationPushSignBytes(push), push.signature, issuerPublicKey)) === null
+    (await verifyBothOrFail(() => revocationPushSignBytes(push), push.signature, issuerPublicKey)) === null
   );
 }
 
@@ -583,7 +614,7 @@ export function witnessEntrySignBytes(entry: WitnessEntry): Uint8Array {
   const signable = {
     entry_data: entry.entry_data,
     prev_hash: entry.prev_hash,
-    timestamp: entry.timestamp,
+    timestamp: canonicalInt(entry.timestamp),
     witness_id: entry.witness_id,
   };
   return canonicalJSON(signable);
@@ -603,7 +634,7 @@ export async function verifyWitnessEntry(
   witnessPublicKey: HybridPublicKey,
 ): Promise<boolean> {
   return (
-    (await verifyBoth(witnessEntrySignBytes(entry), entry.signature, witnessPublicKey)) === null
+    (await verifyBothOrFail(() => witnessEntrySignBytes(entry), entry.signature, witnessPublicKey)) === null
   );
 }
 
@@ -634,7 +665,12 @@ export async function verifyKeyRotationStatementE(
   if (!isKeyRotationReasonKnown(stmt.reason)) {
     return `unknown key rotation reason: ${stmt.reason}`;
   }
-  const bytes = keyRotationSignBytes(stmt);
+  let bytes: Uint8Array;
+  try {
+    bytes = keyRotationSignBytes(stmt);
+  } catch (e) {
+    return `serializing key rotation for verification: ${errorMessage(e)}`;
+  }
   const oldErr = await verifyBoth(bytes, stmt.signature_old, stmt.old_pub_key);
   if (oldErr !== null) return `old signature invalid: ${oldErr}`;
   const newErr = await verifyBoth(bytes, stmt.signature_new, stmt.new_pub_key);
@@ -672,12 +708,12 @@ export function transactionReceiptSignBytes(receipt: TransactionReceipt): Uint8A
     }))
     .sort((a, b) => (a.party_id < b.party_id ? -1 : a.party_id > b.party_id ? 1 : 0));
   const signable = {
-    created_at: receipt.created_at,
+    created_at: canonicalInt(receipt.created_at),
     parties,
     terms_canonical_json: receipt.terms_canonical_json,
     terms_schema_uri: receipt.terms_schema_uri,
     transaction_id: receipt.transaction_id,
-    version: receipt.version,
+    version: canonicalInt(receipt.version),
   };
   return canonicalJSON(signable);
 }
@@ -708,7 +744,13 @@ export async function signTransactionReceiptParty(
  * invalidates every token issued against the old chain.
  */
 export function chainHash(chain: DelegationCert[]): Uint8Array {
-  const parts: Uint8Array[] = chain.map(delegationSignBytes);
+  const parts: Uint8Array[] = chain.map((cert, i) => {
+    try {
+      return delegationSignBytes(cert);
+    } catch (e) {
+      throw new Error(`cert ${i}: ${errorMessage(e)}`);
+    }
+  });
   let total = 0;
   for (const p of parts) total += p.length;
   const buf = new Uint8Array(total);
@@ -732,10 +774,10 @@ export function sessionTokenSignBytes(token: SessionToken): Uint8Array {
     chain_hash: token.chain_hash,
     granted_scope: scope,
     human_id: token.human_id,
-    issued_at: token.issued_at,
+    issued_at: canonicalInt(token.issued_at),
     session_id: token.session_id,
-    valid_until: token.valid_until,
-    version: token.version,
+    valid_until: canonicalInt(token.valid_until),
+    version: canonicalInt(token.version),
   };
   return canonicalJSON(signable);
 }
@@ -793,7 +835,14 @@ export function verifySessionTokenE(
   if (!token.mac || token.mac.length !== 32) {
     return `mac must be 32 bytes, got ${token.mac?.length ?? 0}`;
   }
-  const want = hmac(sha256, sessionSecret, sessionTokenSignBytes(token));
+  let signable: Uint8Array;
+  try {
+    signable = sessionTokenSignBytes(token);
+  } catch (e) {
+    // As in Go: a token with no canonical bytes fails the MAC check.
+    return `serializing session token for MAC check: ${e instanceof Error ? e.message : String(e)}`;
+  }
+  const want = hmac(sha256, sessionSecret, signable);
   if (!constantTimeEqual(want, token.mac)) return "session_token MAC invalid";
   if (now < token.issued_at) return "session_token not yet valid";
   if (now > token.valid_until) return "session_token expired";

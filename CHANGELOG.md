@@ -8,8 +8,123 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
 
 ## Unreleased
 
+### Security
+
+- **Security (v1 verifier, all SDKs):** constraint evaluation now refuses
+  unusable numeric context. Before this fix, a `max_amount`, `max_speed_mps`,
+  `geo_bbox`, `geo_circle` or `geo_polygon` constraint passed when the
+  caller-supplied value was NaN, because NaN compares false against every
+  bound; `-Infinity` and negative amounts and speeds also passed, and an
+  out-of-range latitude could fall inside a `geo_circle`. A NaN, infinite,
+  out-of-range or negative context value now fails `constraint_denied`, as
+  does a constraint with non-finite parameters, and every bound check is
+  written so that a NaN is denied. Go, TypeScript, Python and Rust (and
+  Swift, Kotlin and C through Rust) return byte-identical results, pinned by
+  twelve new shared vectors. SPEC §5.16 states the rule. Integrations that
+  pass a negative amount (for example a refund) to `max_amount` now get
+  `constraint_denied`.
+- **Cross-SDK agreement (v1):** constraint floats are now written in the
+  RFC 8785 number form (SPEC §6.1) by every SDK. Python wrote `1e-05` where
+  Go and TypeScript write `0.00001`, Rust wrote `0.0000001` where they write
+  `1e-7`, Python and Rust wrote `1e+21` as 22 digits, Rust could pick the
+  wrong final digit for a value exactly between two shortest digit strings,
+  and Go wrote negative zero as `-0`. A cert carrying such a value failed
+  signature checks in the other SDKs. **Compatibility:** such a cert, issued
+  by an earlier release, verified only in the SDK that issued it and now
+  fails `bad_signature` there too; reissue it. The test is whether the
+  issuing SDK's old bytes differ from the new ones. In practice that means
+  a constraint value below 1e-4 in magnitude (Python), below 1e-6 (Rust),
+  equal to -0 (Go), at least 1e21 (Python and Rust), or exactly halfway
+  between two shortest digit strings (Rust). The PolicyVerdict context hash
+  uses the same number form, and every SDK now hashes a location, speed or
+  amount only when it is present (Go's rule), so a cached verdict for such a
+  context must be reissued. Python's wire decoder now refuses the non-JSON
+  literals `NaN` and `Infinity`, and a cert it cannot serialize fails the
+  signature check instead of raising. Shared vectors pin the signed bytes.
+- **Cross-SDK agreement (v1):** canonical JSON may not carry an integer
+  beyond 2^53-1 (SPEC §6.2), and every SDK now enforces that as Go already
+  did. A whole-number constraint bound from 2^53 up to 10^21 (for example
+  `max_amount` 1e16) is written as such an integer, so TypeScript, Python
+  and Rust signed a cert that Go refused, and a cert spelling the bound
+  `1e+16` on the wire verified in those SDKs and failed `bad_signature` in
+  Go. Now every SDK refuses to issue it, and verifying it fails
+  `bad_signature: cert N: serializing delegation for verification:
+  canonical JSON: integer ... outside the safe-integer range`. The same
+  refusal covers every other signed or hashed v1 object (revocation lists
+  and pushes, witness entries, key rotations, session tokens, transaction
+  and verification receipts, policy verdicts, the bundle and chain hashes
+  and the context hash), and each verify path fails closed with Go's
+  message instead of throwing; a context amount of 1e16 with a cached
+  PolicyVerdict returns `policy_error`. Every SDK's wire decoder now
+  refuses an out-of-range integer token in any field, as Go does, including
+  a float field spelled `10000000000000000` (Rust adds
+  `check_wire_integer_domain`), and the Rust and C verification receipt
+  codecs refuse such a `verified_at` in both directions. TypeScript and
+  Python signers refuse a fraction, or a value of 1e21 or more, in an
+  integer field such as `expires_at`, since Go's int64 has no such value.
+  Python reads float constraint fields as binary64, so `100`,
+  `Decimal("100")` and `100.0` sign the same bytes, and `10**21` signs as
+  `1e+21`. **API change:** in Rust, `delegation_sign_bytes`, `chain_hash`,
+  `canonical_json` and the revocation, revocation push, witness, key
+  rotation, transaction receipt and session token sign-bytes functions
+  return `Result`, as do `issue_revocation_list`, `issue_revocation_push`,
+  `issue_witness_entry`, `issue_key_rotation_statement` and
+  `sign_transaction_receipt_party`. In C, the sign-bytes and
+  `ratify_canonical_json` functions return NULL with an error,
+  `ratify_chain_hash` returns `RatifyErrJson`, and the issuers return
+  `RatifyErrBadArgument` for such values. **Compatibility:** a cert or
+  object with such a value, issued by TypeScript, Python or Rust, no longer
+  verifies anywhere; reissue it. A shared vector pins the verdict, and the
+  C harness now compares `error_reason` byte for byte.
+- **Cross-SDK agreement (v1):** Rust and C now parse JSON numbers with correct rounding. A constraint value with 16 or 17
+  significant digits could be read one binary step off, so a valid cert
+  signed by another SDK failed `bad_signature` there. A shared vector pins
+  it.
+- **Fail closed (v1):** `max_rate` refuses a rate counter that returns NaN,
+  infinity or a non-number as `constraint_unverifiable: rate counter
+  returned an invalid count`, in Python and TypeScript alike. In Python,
+  NaN compared false against the limit and let the request through. Python's
+  PolicyVerdict context hash reads numbers the same way as constraint
+  evaluation: a string, bool, NaN or infinity raises `ValueError` instead
+  of being coerced. TypeScript's context hash throws for the same values.
+- **Cross-SDK agreement (v1):** constraint `error_reason` text is now
+  byte-identical. TypeScript rounded an exact tie up (`1.13` where Go,
+  Python and Rust write `1.12`) and wrote values of 1e21 or more with an
+  exponent. A missing currency now reads `constraint_unverifiable: no
+  requested currency in context` in every SDK (an empty currency counts as
+  missing), and Python evaluates Decimal, Fraction and int context values as
+  the binary64 values the other SDKs receive.
+- **Cross-SDK agreement (v1):** `time_window` start and end must be exactly
+  two ASCII digits, a colon and two ASCII digits. Python accepted `+9:00`
+  and full-width digits, Rust accepted `+9:00`, TypeScript accepted ` 9:00`
+  and `9.:00`, and Go read `1/:00` as 09:00. Go now also reports a bad time
+  as `bad start time: <value>` and checks the zone after the times, as the
+  other SDKs do. Five shared vectors pin the malformed spellings.
+
 ### Changed
 
+- `time_window` now accepts only exact IANA zone names in every SDK, as
+  Rust and C already did, and fails closed with `unknown timezone "<tz>"` on
+  anything else. Go resolved `Local` to the verifier's own zone and, on a
+  case-insensitive file system, matched `america/new_york`; it now checks the
+  name against the IANA tzdata 2025c zone list before loading the zone.
+  TypeScript matched names without regard to case and accepted UTC offsets
+  such as `+05:30`; it now checks names against the same 2025c list and still
+  reads offsets from the runtime's `Intl` data. Python matched names without
+  regard to case on some file systems and raised an exception for a relative
+  path or a directory name instead of returning a result; it now checks names
+  against the zone list of the `tzdata` package it requires and still reads
+  offsets through `zoneinfo`.
+- Added shared cross-SDK `time_window` vectors, generated from one table
+  (`internal/timewindowcases`): 37 fixtures
+  (`testvectors/v1/constraint_time_window_*.json`, 82 to 119 fixtures). They
+  cover DST gaps and repeated hours in America/New_York, Europe/Helsinki and
+  the 30-minute shift of Australia/Lord_Howe, windows that wrap midnight,
+  local days that differ from the UTC day, a leap day, quarter-hour,
+  half-hour and POSIX-sign offsets, and names that are not zones (`Local`,
+  wrong case, a directory, a relative path, a UTC offset and others). Their
+  instants use rules that are the same in every IANA release from 2024a on,
+  so verifiers that read another release agree.
 - Raised the Python SDK's minimum `cryptography` version to 50.0, which
   excludes releases with published security advisories. CI now checks every
   ML-DSA-65 verification and signature of the Python test suite with

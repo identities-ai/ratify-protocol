@@ -52,7 +52,7 @@ fn fixture() -> Fixture {
     );
     let v: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
     let cert: DelegationCert = serde_json::from_value(v["cert_chain"][0].clone()).unwrap();
-    let message = delegation_sign_bytes(&cert);
+    let message = delegation_sign_bytes(&cert).expect("sign bytes");
     let public = cert.issuer_pub_key.clone();
     let ed_sig: [u8; 64] = cert.signature.ed25519.clone().try_into().unwrap();
 

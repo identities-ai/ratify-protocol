@@ -19,7 +19,7 @@ All reference implementations live in this single repository:
 ```
 ratify-protocol/
 ├── SPEC.md              ← the spec
-├── testvectors/v1/      ← 82 canonical fixtures
+├── testvectors/v1/      ← 151 canonical fixtures
 ├── *.go (at root)       ← Go reference
 ├── cmd/ratify-testvectors/  ← the generator; anyone can reproduce fixtures from seeds
 └── sdks/
@@ -343,7 +343,7 @@ Critical security fixes (e.g., a verifier algorithm bug that accepts forgeries) 
 
 A release cycle is considered stable when:
 
-- All five SDKs (Go, TS, Python, Rust, C/C++) pass all 82 fixtures (by kind: 64 verify + 2 scope + 5 session-token + 5 transaction-receipt + 2 key-rotation + 1 revocation-list + 1 revocation-push + 1 witness-entry + 1 ed25519-acceptance).
+- All five SDKs (Go, TS, Python, Rust, C/C++) pass all 151 fixtures (by kind: 133 verify + 2 scope + 5 session-token + 5 transaction-receipt + 2 key-rotation + 1 revocation-list + 1 revocation-push + 1 witness-entry + 1 ed25519-acceptance).
 - Every binding passes `ed25519_acceptance.json`, `reject_ed25519_identity_r_cert.json` and `reject_ed25519_identity_agent_key.json` with no skipped case, and every v1 signer passes its signer-output test (SPEC §14, Ed25519 acceptance gate).
 - Determinism check passes (regen = zero diff).
 - The generator itself hasn't changed since the last release, OR its change is reviewed and new fixtures have been committed.
@@ -464,9 +464,9 @@ Each publish job runs in its own GitHub Actions environment (`pypi-publish`, `cr
 3. `go mod tidy` produces no diff
 4. Test vectors regenerate byte-identical to committed
 5. `scripts/check-release-sync.sh` confirms package versions, lockfiles, docs, and SDK constants are all aligned
-6. TypeScript `tsc --noEmit` clean, conformance tests pass against all 82 fixtures
-7. Python `pip install -e '.[dev]'` cold install succeeds, conformance tests pass against all 82 fixtures
-8. Rust `cargo build --all-targets` clean, conformance tests pass against all 82 fixtures
+6. TypeScript `tsc --noEmit` clean, conformance tests pass against all 151 fixtures
+7. Python `pip install -e '.[dev]'` cold install succeeds, conformance tests pass against all 151 fixtures
+8. Rust `cargo build --all-targets` clean, conformance tests pass against all 151 fixtures
 9. C/C++ conformance and API tests pass through the C ABI
 10. Pushed tag matches every SDK's declared version (PEP 440 normalization included for Python)
 

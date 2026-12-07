@@ -512,7 +512,7 @@ Application-supplied inputs for evaluating first-class constraints at verify tim
 |---|---|---|---|
 | `CurrentLat` | `float64` | `geo_circle`, `geo_polygon`, `geo_bbox` | Agent's current latitude (WGS-84). |
 | `CurrentLon` | `float64` | `geo_circle`, `geo_polygon`, `geo_bbox` | Agent's current longitude (WGS-84). |
-| `CurrentAltM` | `float64` | `geo_bbox` (when altitude bounds are set) | Agent's current altitude in meters. |
+| `CurrentAltM` | `float64` | `geo_bbox` (when altitude bounds are set) | Agent's current altitude in meters. In SDKs whose context has optional fields, an absent altitude against a bbox with altitude bounds is `constraint_unverifiable`. In SDKs where `HasLocation` covers the whole position (Go, C), setting `HasLocation` asserts that `CurrentAltM` is the real altitude; callers MUST supply it whenever a cert may carry altitude bounds. |
 | `HasLocation` | `bool` | `geo_circle`, `geo_polygon`, `geo_bbox` | Must be true for geo constraints to evaluate; false causes `constraint_unverifiable`. |
 | `CurrentSpeedMps` | `float64` | `max_speed_mps` | Agent's current velocity in meters per second (SI). |
 | `HasSpeed` | `bool` | `max_speed_mps` | Must be true for speed constraints to evaluate; false causes `constraint_unverifiable`. |
@@ -523,6 +523,8 @@ Application-supplied inputs for evaluating first-class constraints at verify tim
 | `RequestedResourceID` | `string` | `resource_path` | Opaque identifier of the resource the operation targets. Compared byte-exactly against the constraint's `resource_id` (§5.7.3). |
 | `RequestedPath` | `string` | `resource_path` (when the constraint carries `path_prefix`) | Absolute logical path the operation targets, per the path model in §5.7.3. May be empty for whole-resource operations; a `path_prefix`-bearing constraint evaluated against an empty `RequestedPath` fails `constraint_unverifiable`. |
 | `HasResource` | `bool` | `resource_path` | Must be true for resource constraints to evaluate; false causes `constraint_unverifiable`. When true, `RequestedResourceID` MUST be non-empty. |
+
+**Unusable numeric context.** A numeric context field that is supplied but is not a usable value is unacceptable context, not absent context, and the constraint MUST fail with `constraint_denied`, the same rule that applies to an invalid `RequestedPath` (§5.7.3). This covers NaN and infinite values in every numeric field; a latitude outside [-90, 90] or a longitude outside [-180, 180]; a negative `CurrentSpeedMps`; and a negative `RequestedAmount`. A verifier MUST NOT let such a value pass a bound check: an IEEE-754 NaN compares false against every bound, so a check written as "deny if the value exceeds the maximum" would otherwise grant. Likewise, a constraint whose own numeric parameters are not finite fails with `constraint_denied`.
 
 Constraint evaluation proves that the verifier's decision was consistent with the context it supplied — it does not prove that the supplied context was true in the world. See §15.7 for what constraints do and do not attest. For `resource_path` this caveat is load-bearing: the adapter supplying `RequestedResourceID` and `RequestedPath` asserts what the operation targets, and the execution layer must confine the operation to what was asserted (§5.7.3, §15.7).
 
@@ -563,7 +565,7 @@ RFC 8785 (JSON Canonicalization Scheme) with the byte-array convention and the U
 1. **Lex-sorted object keys** (byte order on UTF-8). Applies recursively — including the `ed25519` and `ml_dsa_65` fields inside `HybridPublicKey` / `HybridSignature`, which alphabetize correctly.
 2. **No whitespace** between tokens. No trailing newline.
 3. **UTF-8** throughout.
-4. **Shortest decimal integer representation.** No leading zeros, no exponent. JSON integer fields MUST lie within the IEEE-754 safe-integer range [-(2^53-1), 2^53-1], even where binary signable representations use 64-bit fields; a value outside that range does not survive a double-precision JSON parser. Strict wire decoders reject integers outside this range.
+4. **Shortest decimal integer representation.** No leading zeros, no exponent. JSON integer fields MUST lie within the IEEE-754 safe-integer range [-(2^53-1), 2^53-1], even where binary signable representations use 64-bit fields; a value outside that range does not survive a double-precision JSON parser. Strict wire decoders reject any integer token outside this range, in any field, including a float field spelled as an integer. The rule applies to every integer token in canonical output, including one produced by a float constraint value: a whole number from 2^53 up to (not including) 10^21 is written in RFC 8785 form as an integer token beyond the range (1e16 becomes `10000000000000000`), so such a value has no canonical form. Encoders MUST refuse to produce it for every signed or hashed object, and a verifier that cannot build a cert's signable bytes for this reason MUST reject the cert with `bad_signature`, the same verdict as any other signature failure; other verification paths fail the same way as for any other signature or MAC failure. Values of 10^21 and above are written with an exponent and are unaffected.
 5. **Byte arrays as base64-standard with padding** (`A-Za-z0-9+/=`). Project convention on top of RFC 8785.
 6. **No HTML escaping.** `<`, `>`, `&` pass through unmodified.
 7. **Minimum string escaping** per RFC 8259 (`\"`, `\\`, `\b`, `\f`, `\n`, `\r`, `\t`, and control chars below U+0020 as `\u00XX`).
@@ -1227,7 +1229,9 @@ Input: a `ProofBundle` and a `VerifyOptions` (§5.17) containing optional requir
         Each constraint on the cert evaluates against the caller-supplied
         VerifierContext. Three distinct failure outcomes:
           - constraint_denied: the constraint evaluated false (e.g. agent
-            outside geo-fence, amount exceeds max, speed too high).
+            outside geo-fence, amount exceeds max, speed too high), or a
+            supplied context value is unusable (NaN, infinite, out of
+            range or negative; see §5.16).
           - constraint_unverifiable: a constraint requires a context field
             the caller did not supply (e.g. HasLocation=false for a
             geo_circle). Fail-closed.
@@ -1402,9 +1406,9 @@ The `AnchorResolver` provider interface (§17.8) is unrelated to this binding: i
 
 ## 14. Conformance
 
-An implementation MUST enforce the Ed25519 acceptance algorithm (§8.2.1) and signer-output rule (§8.1). An implementation is conformant if, for every fixture in `testvectors/v1/*.json` (82 fixtures as of v1.0.0-alpha.22, not counting the separate `cross_sdk_vectors.json` corpus: the 79 of the v1.0.0-alpha.21 conformance set plus `ed25519_acceptance.json`, `reject_ed25519_identity_r_cert.json` and `reject_ed25519_identity_agent_key.json`; alpha.15 had 63):
+An implementation MUST enforce the Ed25519 acceptance algorithm (§8.2.1) and signer-output rule (§8.1). An implementation is conformant if, for every fixture in `testvectors/v1/*.json` (151 fixtures as of v1.0.0-alpha.22, not counting the separate `cross_sdk_vectors.json` corpus: the 79 of the v1.0.0-alpha.21 conformance set plus `ed25519_acceptance.json`, `reject_ed25519_identity_r_cert.json`, `reject_ed25519_identity_agent_key.json`, the 46 `constraint_time_window_*.json` fixtures, and 23 numeric fixtures (`constraint_canonical_numbers.json`, a bound beyond the safe-integer range, and unusable or edge-case context for `max_amount`, `max_speed_mps`, `geo_circle`, `geo_bbox` and `geo_polygon`); alpha.15 had 63):
 
-- For `kind: "verify"` fixtures: the implementation's canonical-signing-bytes hex matches `expected.delegation_sign_bytes_hex` for every cert; the challenge-signing-bytes hex matches `expected.challenge_sign_bytes_hex`; and running `Verify()` produces a `VerifyResult` equivalent to `expected.verify_result` (with `granted_scope` compared as a set).
+- For `kind: "verify"` fixtures: the implementation's canonical-signing-bytes hex matches `expected.delegation_sign_bytes_hex` for every cert (an empty entry means the cert has no canonical form under §6.2, and building its signing bytes MUST fail); the challenge-signing-bytes hex matches `expected.challenge_sign_bytes_hex`; and running `Verify()` produces a `VerifyResult` equivalent to `expected.verify_result` (with `granted_scope` compared as a set).
 - For `kind: "scope"` fixtures: `ExpandScopes(scope_input)` matches `expected.expanded_scopes`.
 - For `kind: "revocation"` fixtures: the canonical-signing-bytes hex matches `expected.revocation_sign_bytes_hex`, and hybrid signature verification against the declared issuer public key succeeds.
 - For `kind: "key_rotation"` fixtures: `KeyRotationSignBytes(key_rotation)` matches `expected.key_rotation_sign_bytes_hex`, and `VerifyKeyRotationStatement()` succeeds or fails exactly as `expected.key_rotation_verify_ok` declares.
@@ -1584,7 +1588,7 @@ This separation lets the protocol stay neutral and portable while letting commer
 - A conformant SDK MUST expose all three provider hook points (`Revocation`, `Policy`, `Audit`) on its verify-options surface, with consistent naming across languages.
 - A conformant SDK MUST treat any unset hook as a no-op — verification with all hooks `nil` MUST produce the same `VerifyResult` as a verifier with no provider surface at all.
 - Provider invocations MUST NOT modify the `ProofBundle`. They are read-only over signed material. A bundle that re-serializes byte-identically before and after a `Verify` call (with or without providers) is REQUIRED for fixture determinism.
-- Provider implementations are NOT covered by the test-vector conformance suite. The 82 fixtures in `testvectors/v1/` exercise the deterministic core; provider behavior is an SDK-level concern verified by unit tests in each language.
+- Provider implementations are NOT covered by the test-vector conformance suite. The 151 fixtures in `testvectors/v1/` exercise the deterministic core; provider behavior is an SDK-level concern verified by unit tests in each language.
 
 ### 17.1 RevocationProvider
 

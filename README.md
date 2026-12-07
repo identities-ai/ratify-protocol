@@ -34,7 +34,7 @@ Keep your IAM, OAuth, MCP, A2A, and policy engines — Ratify adds the missing p
 
 JSON wire format. No blockchain. No bearer tokens. No central issuer. Open spec under CC-BY-4.0.
 
-**Status:** alpha: fixture bytes may change between pre-releases · reference implementation complete · 82 canonical test vectors · cross-language interop proven (Go + TypeScript + Python + Rust + C/C++) · Patent Pending.
+**Status:** alpha: fixture bytes may change between pre-releases · reference implementation complete · 151 canonical test vectors · cross-language interop proven (Go + TypeScript + Python + Rust + C/C++) · Patent Pending.
 
 Counts and feature descriptions in this README describe `main` (the development branch). Install commands reference the latest published release — see [Releases](https://github.com/identities-ai/ratify-protocol/releases) for its notes and exact fixture set.
 
@@ -164,7 +164,7 @@ For sub-delegation (Agent-A authorizing Agent-B), the bundle just carries **two 
 
 ## 60-second install + verify
 
-Pick your language. Each one runs the full 82-fixture conformance suite: the same fixtures every other SDK passes byte-for-byte. If you see "all passing," you've proven cross-language interop **on your own machine.**
+Pick your language. Each one runs the full 151-fixture conformance suite: the same fixtures every other SDK passes byte-for-byte. If you see "all passing," you've proven cross-language interop **on your own machine.**
 
 ### Go
 
@@ -188,7 +188,7 @@ git clone https://github.com/identities-ai/ratify-protocol
 cd ratify-protocol/sdks/typescript
 npm install
 npm test
-# → 82/82 fixtures pass
+# → 151/151 fixtures pass
 ```
 
 
@@ -221,7 +221,7 @@ Or to run the conformance suite yourself:
 git clone https://github.com/identities-ai/ratify-protocol
 cd ratify-protocol/sdks/rust
 cargo test
-# → test result: ok. 1 passed (loads all 82 fixtures)
+# → test result: ok. 1 passed (loads all 151 fixtures)
 ```
 
 ---
@@ -316,7 +316,7 @@ Both signers must produce identical bytes from the same logical input. JSON is u
 - UTF-8 with `\u` escapes only where mandatory
 - Numbers as integers when integer-valued, no trailing zeros otherwise
 
-The canonicalizer is hand-written in every SDK and produces byte-identical output across Go, TypeScript, Python, Rust, and C/C++. The 82 fixtures verify this on every CI run.
+The canonicalizer is hand-written in every SDK and produces byte-identical output across Go, TypeScript, Python, Rust, and C/C++. The 151 fixtures verify this on every CI run.
 
 Spec: [`SPEC.md`](SPEC.md) §6 (canonical JSON) and §7 (`delegationSignBytes` / `challengeSignBytes`).
 
@@ -371,14 +371,14 @@ The [`docs/AGENT_TO_AGENT.md`](docs/AGENT_TO_AGENT.md) guide shows how these com
 
 ## Cross-language interop
 
-The 82 fixtures in `testvectors/v1/` are the canonical conformance set. **Any implementation in any language that passes all 82 is byte-for-byte interoperable with the reference.** This is the contract. (The directory also contains `cross_sdk_vectors.json`: a separate byte-equivalence corpus used by the NxN cross-SDK matrix; it is not one of the 82 canonical fixtures.)
+The 151 fixtures in `testvectors/v1/` are the canonical conformance set. **Any implementation in any language that passes all 151 is byte-for-byte interoperable with the reference.** This is the contract. (The directory also contains `cross_sdk_vectors.json`: a separate byte-equivalence corpus used by the NxN cross-SDK matrix; it is not one of the 151 canonical fixtures.)
 
 | Implementation | Language | Conformance (`main`) | Install (latest release) |
 |---|---|---|---|
-| `github.com/identities-ai/ratify-protocol` | Go | ✅ 82/82 | `go get github.com/identities-ai/ratify-protocol@v1.0.0-alpha.21` |
-| `@identities-ai/ratify-protocol` | TypeScript | ✅ 82/82 | `npm install @identities-ai/ratify-protocol` |
-| `ratify-protocol` | Python | ✅ 82/82 | `pip install ratify-protocol==1.0.0a21` |
-| `ratify-protocol` | Rust | ✅ 82/82 | `cargo add ratify-protocol@1.0.0-alpha.21` |
+| `github.com/identities-ai/ratify-protocol` | Go | ✅ 151/151 | `go get github.com/identities-ai/ratify-protocol@v1.0.0-alpha.21` |
+| `@identities-ai/ratify-protocol` | TypeScript | ✅ 151/151 | `npm install @identities-ai/ratify-protocol` |
+| `ratify-protocol` | Python | ✅ 151/151 | `pip install ratify-protocol==1.0.0a21` |
+| `ratify-protocol` | Rust | ✅ 151/151 | `cargo add ratify-protocol@1.0.0-alpha.21` |
 | `sdks/c/` (`libratify_c`) | C / C++ | ✅ full C ABI conformance | pre-built archives or build from source: `sdks/c/` (Apache-2.0) |
 | *Swift* | — | planned | mobile wallet |
 | *Java / Kotlin* | — | planned | Android / JVM |
@@ -456,7 +456,7 @@ ratify-protocol/
 │   ├── ratify-testvectors/      Deterministic fixture generator
 │   └── ratify-verifier/         Minimal HTTP reference verifier
 │
-├── testvectors/v1/        82 canonical fixtures + cross_sdk_vectors.json
+├── testvectors/v1/        151 canonical fixtures + cross_sdk_vectors.json
 │
 ├── sdks/
 │   ├── go/                Pointer README — the Go SDK lives at the repo root

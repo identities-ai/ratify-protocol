@@ -18,6 +18,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 
@@ -126,6 +127,24 @@ func verifierContextHashVectors() []crossSDKVector {
 				CurrentLat: 51.5, CurrentLon: -0.1, CurrentAltM: 35, HasLocation: true,
 				CurrentSpeedMps: 25, HasSpeed: true,
 				RequestedAmount: 999.99, RequestedCurrency: "GBP", HasAmount: true,
+			},
+		},
+		{
+			name: "verifier_context_hash_number_forms",
+			desc: "Numbers whose RFC 8785 form differs from a naive encoder: -0 (written 0), 1e-7, 0.00001, " +
+				"and a value halfway between two shortest digit strings (ties to even).",
+			ctx: ratify.VerifierContext{
+				CurrentLat: math.Copysign(0, -1), CurrentLon: 1e-7, CurrentAltM: 123.456, HasLocation: true,
+				CurrentSpeedMps: 0.00001, HasSpeed: true,
+				RequestedAmount: 1608882928643910.25, RequestedCurrency: "USD", HasAmount: true,
+			},
+		},
+		{
+			name: "verifier_context_hash_seventeen_digits",
+			desc: "Coordinates with 17 significant digits and a negative altitude. Every SDK must parse them " +
+				"exactly to hash the same bytes.",
+			ctx: ratify.VerifierContext{
+				CurrentLat: -19.971749711342042, CurrentLon: 12.336305790755759, CurrentAltM: -10, HasLocation: true,
 			},
 		},
 	}

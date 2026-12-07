@@ -77,7 +77,8 @@ pub use resource_path::{
     validate_params_value, validate_resource_constraints,
 };
 pub use wire::{
-    check_json_nesting_depth, check_receipt_structure, encode_verification_receipt,
+    check_json_nesting_depth, check_receipt_structure, check_wire_integer_domain,
+    encode_verification_receipt,
 };
 #[cfg(feature = "std")]
 pub use wire::{decode_delegation_cert, decode_proof_bundle, decode_verification_receipt};

@@ -799,6 +799,14 @@ func runVerifyFixture(t *testing.T, fx *fixtureFile) {
 	}
 	for i := range fx.CertChain {
 		gotBytes, err := DelegationSignBytes(&fx.CertChain[i])
+		// An empty expected entry means the cert has no canonical bytes:
+		// building them must fail.
+		if fx.Expected.DelegationSignBytesHex[i] == "" {
+			if err == nil {
+				t.Errorf("cert %d: DelegationSignBytes succeeded; the fixture expects it to fail", i)
+			}
+			continue
+		}
 		if err != nil {
 			t.Fatalf("cert %d: DelegationSignBytes: %v", i, err)
 		}

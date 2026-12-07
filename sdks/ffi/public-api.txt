@@ -8,9 +8,11 @@ pub const ratify_protocol::canonical::wire_int::MAX_SAFE_INTEGER: i64
 pub fn ratify_protocol::canonical::wire_int::deserialize<'de, D>(D) -> core::result::Result<i64, <D as serde_core::de::Deserializer>::Error> where D: serde_core::de::Deserializer<'de>
 pub fn ratify_protocol::canonical::wire_int::in_domain(i64) -> bool
 pub fn ratify_protocol::canonical::wire_int::serialize<S>(&i64, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error> where S: serde_core::ser::Serializer
+pub const ratify_protocol::canonical::MAX_SAFE_INTEGER: i64
 pub fn ratify_protocol::canonical::base64_std_decode(&str) -> core::result::Result<alloc::vec::Vec<u8>, base64::decode::DecodeError>
 pub fn ratify_protocol::canonical::base64_std_encode(&[u8]) -> alloc::string::String
-pub fn ratify_protocol::canonical::canonical_json(&serde_json::value::Value) -> alloc::vec::Vec<u8>
+pub fn ratify_protocol::canonical::canonical_json(&serde_json::value::Value) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub fn ratify_protocol::canonical::check_integer_domain(&str) -> core::result::Result<(), alloc::string::String>
 pub fn ratify_protocol::canonical::encode_bool(bool, &mut alloc::string::String)
 pub fn ratify_protocol::canonical::encode_bytes_b64(&[u8], &mut alloc::string::String)
 pub fn ratify_protocol::canonical::encode_constraint(&ratify_protocol::types::Constraint, &mut alloc::string::String)
@@ -25,6 +27,7 @@ pub fn ratify_protocol::canonical::encode_params_value(&ratify_protocol::types::
 pub fn ratify_protocol::canonical::encode_points_array(&[[f64; 2]], &mut alloc::string::String)
 pub fn ratify_protocol::canonical::encode_str(&str, &mut alloc::string::String)
 pub fn ratify_protocol::canonical::encode_str_array(&[alloc::string::String], &mut alloc::string::String)
+pub fn ratify_protocol::canonical::es_number(f64) -> alloc::string::String
 pub fn ratify_protocol::canonical::hex_decode(&str) -> core::result::Result<alloc::vec::Vec<u8>, hex::error::FromHexError>
 pub fn ratify_protocol::canonical::hex_encode(&[u8]) -> alloc::string::String
 pub mod ratify_protocol::challenge_store
@@ -47,11 +50,11 @@ pub fn &T::validate(&self, &[u8], &[u8], i64) -> core::result::Result<(), alloc:
 pub mod ratify_protocol::constraints
 pub fn ratify_protocol::constraints::evaluate_constraints<'a>(&ratify_protocol::types::DelegationCert, &ratify_protocol::types::VerifierContext<'_>, i64, core::option::Option<&alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::boxed::Box<(dyn ratify_protocol::types::ConstraintEvaluator + 'a)>>>) -> core::result::Result<(), alloc::string::String>
 pub mod ratify_protocol::crypto
-pub fn ratify_protocol::crypto::chain_hash(&[ratify_protocol::types::DelegationCert]) -> alloc::vec::Vec<u8>
+pub fn ratify_protocol::crypto::chain_hash(&[ratify_protocol::types::DelegationCert]) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn ratify_protocol::crypto::challenge_sign_bytes(&[u8], i64) -> alloc::vec::Vec<u8>
 pub fn ratify_protocol::crypto::challenge_sign_bytes_with_session_context(&[u8], i64, &[u8]) -> alloc::vec::Vec<u8>
 pub fn ratify_protocol::crypto::challenge_sign_bytes_with_stream(&[u8], i64, &[u8], &[u8], i64) -> alloc::vec::Vec<u8>
-pub fn ratify_protocol::crypto::delegation_sign_bytes(&ratify_protocol::types::DelegationCert) -> alloc::vec::Vec<u8>
+pub fn ratify_protocol::crypto::delegation_sign_bytes(&ratify_protocol::types::DelegationCert) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn ratify_protocol::crypto::derive_id(&ratify_protocol::types::HybridPublicKey) -> alloc::string::String
 pub fn ratify_protocol::crypto::generate_agent(&str, &str) -> core::result::Result<(ratify_protocol::types::AgentIdentity, ratify_protocol::types::HybridPrivateKey), alloc::string::String>
 pub fn ratify_protocol::crypto::generate_challenge() -> alloc::vec::Vec<u8>
@@ -4733,8 +4736,8 @@ pub fn ratify_protocol::base64_std_encode(&[u8]) -> alloc::string::String
 pub fn ratify_protocol::build_session_context(&ratify_protocol::operation_context::SessionContextInputs) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn ratify_protocol::build_session_context_v2(&ratify_protocol::v2::SessionContextV2Inputs) -> ratify_protocol::v2::V2Result<alloc::vec::Vec<u8>>
 pub fn ratify_protocol::bundle_hash(&ratify_protocol::types::ProofBundle) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
-pub fn ratify_protocol::canonical_json(&serde_json::value::Value) -> alloc::vec::Vec<u8>
-pub fn ratify_protocol::chain_hash(&[ratify_protocol::types::DelegationCert]) -> alloc::vec::Vec<u8>
+pub fn ratify_protocol::canonical_json(&serde_json::value::Value) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub fn ratify_protocol::chain_hash(&[ratify_protocol::types::DelegationCert]) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn ratify_protocol::challenge_claim_digest_v2(&[u8]) -> ratify_protocol::v2::V2Result<alloc::vec::Vec<u8>>
 pub fn ratify_protocol::challenge_sign_bytes(&[u8], i64) -> alloc::vec::Vec<u8>
 pub fn ratify_protocol::challenge_sign_bytes_with_session_context(&[u8], i64, &[u8]) -> alloc::vec::Vec<u8>
@@ -4745,7 +4748,7 @@ pub fn ratify_protocol::decode_delegation_cert(&[u8]) -> core::result::Result<ra
 pub fn ratify_protocol::decode_payload_digest_v2(core::option::Option<&str>) -> ratify_protocol::v2::V2Result<core::option::Option<alloc::vec::Vec<u8>>>
 pub fn ratify_protocol::decode_proof_bundle(&[u8]) -> core::result::Result<ratify_protocol::types::ProofBundle, alloc::string::String>
 pub fn ratify_protocol::decode_verification_receipt(&[u8]) -> core::result::Result<ratify_protocol::types::VerificationReceipt, alloc::string::String>
-pub fn ratify_protocol::delegation_sign_bytes(&ratify_protocol::types::DelegationCert) -> alloc::vec::Vec<u8>
+pub fn ratify_protocol::delegation_sign_bytes(&ratify_protocol::types::DelegationCert) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn ratify_protocol::delegation_signature_message_v2(&[u8]) -> alloc::vec::Vec<u8>
 pub fn ratify_protocol::derive_id(&ratify_protocol::types::HybridPublicKey) -> alloc::string::String
 pub fn ratify_protocol::derive_key_id_v2(&ratify_protocol::types::HybridPublicKey) -> core::result::Result<alloc::string::String, alloc::string::String>

@@ -458,7 +458,16 @@ export async function issueDelegation(
 export async function verifyDelegationSignatureE(
   cert: DelegationCert,
 ): Promise<string | null> {
-  return verifyBoth(delegationSignBytes(cert), cert.signature, cert.issuer_pub_key);
+  let data: Uint8Array;
+  try {
+    data = delegationSignBytes(cert);
+  } catch (e) {
+    // A cert with no canonical bytes (a constraint bound beyond the
+    // safe-integer range, for example) fails the signature check, as in Go;
+    // it never escapes Verify as an exception.
+    return `serializing delegation for verification: ${e instanceof Error ? e.message : String(e)}`;
+  }
+  return verifyBoth(data, cert.signature, cert.issuer_pub_key);
 }
 
 /** Verify a DelegationCert's hybrid signature. True iff both components verify. */

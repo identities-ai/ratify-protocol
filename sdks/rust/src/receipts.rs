@@ -14,7 +14,7 @@
 use alloc::{format, string::String, string::ToString, vec, vec::Vec};
 
 use crate::canonical::{
-    encode_bool, encode_bytes_b64, encode_f64, encode_hybrid_pub_key, encode_hybrid_sig, encode_i32,
+    check_integer_domain, encode_bool, encode_bytes_b64, encode_f64, encode_hybrid_pub_key, encode_hybrid_sig, encode_i32,
     encode_i64, encode_str, encode_str_array,
 };
 use crate::crypto::{sign_both, verify_both};
@@ -248,6 +248,7 @@ pub fn verifier_context_hash(ctx: &VerifierContext) -> Result<Vec<u8>, String> {
     out.push_str(",\"requested_amount\":"); encode_f64(amount, &mut out);
     out.push_str(",\"requested_currency\":"); encode_str(currency, &mut out);
     out.push('}');
+    check_integer_domain(&out).map_err(|e| format!("canonicalizing verifier context: {}", e))?;
     let bytes = out.into_bytes();
     Ok(Sha256::digest(&bytes).to_vec())
 }

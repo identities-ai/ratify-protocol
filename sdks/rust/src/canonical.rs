@@ -21,11 +21,59 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 /// Canonical JSON-encode a serde_json::Value.
 ///
 /// Available with the `std` feature only (requires `serde_json`).
+///
+/// Fails, as Go's encoder does, when the output would carry an integer
+/// beyond the safe-integer range (SPEC §6.2); see [`check_integer_domain`].
 #[cfg(feature = "std")]
-pub fn canonical_json(value: &serde_json::Value) -> Vec<u8> {
+pub fn canonical_json(value: &serde_json::Value) -> Result<Vec<u8>, String> {
     let mut out = String::new();
     encode_value(value, &mut out);
-    out.into_bytes()
+    check_integer_domain(&out)?;
+    Ok(out.into_bytes())
+}
+
+/// Largest integer a double-precision JSON parser holds exactly: 2^53-1.
+pub const MAX_SAFE_INTEGER: i64 = (1 << 53) - 1;
+
+/// Refuse canonical JSON that carries an integer token beyond
+/// [-(2^53-1), 2^53-1] (SPEC §6.2). A whole-number f64 from 2^53 up to 1e21
+/// is written as such a token; strict wire decoders reject it, and Go's
+/// encoder refuses to produce it, so every signable built here is checked
+/// the same way. Numbers with a fraction or exponent pass. `json` must be
+/// output of this module's encoders (valid JSON).
+pub fn check_integer_domain(json: &str) -> Result<(), String> {
+    let b = json.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'"' => {
+                // Skip the string, honouring backslash escapes.
+                i += 1;
+                while i < b.len() && b[i] != b'"' {
+                    i += if b[i] == b'\\' { 2 } else { 1 };
+                }
+                i += 1;
+            }
+            b'-' | b'0'..=b'9' => {
+                let start = i;
+                while i < b.len() && matches!(b[i], b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9') {
+                    i += 1;
+                }
+                let token = &json[start..i];
+                if !token.contains(['.', 'e', 'E']) {
+                    let ok = token.parse::<i64>().is_ok_and(|v| (-MAX_SAFE_INTEGER..=MAX_SAFE_INTEGER).contains(&v));
+                    if !ok {
+                        return Err(format!(
+                            "canonical JSON: integer {} outside the safe-integer range [-(2^53-1), 2^53-1]",
+                            token
+                        ));
+                    }
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    Ok(())
 }
 
 #[cfg(feature = "std")]
@@ -513,11 +561,35 @@ pub mod wire_int {
 
 #[cfg(test)]
 mod es_number_tests {
-    use super::es_number;
+    use super::{canonical_json, check_integer_domain, es_number};
 
     // RFC 8785 number form (SPEC §6.1): what ECMAScript String(value) gives,
     // and what Go and TypeScript sign. Any other string breaks signatures
     // across SDKs.
+    // Canonical JSON may not carry an integer beyond 2^53-1 (SPEC §6.2). A
+    // whole-number f64 from 2^53 up to 1e21 prints as one, so Go refuses to
+    // encode it; this SDK used to sign it, and such a cert verified here but
+    // failed in Go.
+    #[test]
+    fn refuses_integers_beyond_safe_range() {
+        let ok = |s: &str| check_integer_domain(s).is_ok();
+        assert!(ok(r#"{"n":9007199254740991}"#));
+        assert!(ok(r#"{"n":-9007199254740991}"#));
+        assert!(ok(r#"{"n":1e+21,"m":1.5e+300,"f":1608882928643910.2}"#));
+        assert!(ok(r#"{"s":"10000000000000000 \" 99999999999999999"}"#));
+        assert!(!ok(r#"{"n":9007199254740992}"#));
+        assert!(!ok(r#"{"n":-9007199254740992}"#));
+        assert!(!ok(r#"[1,99999999999999999999999]"#));
+        assert_eq!(
+            check_integer_domain(&format!("{{\"max_amount\":{}}}", es_number(1e16))).unwrap_err(),
+            "canonical JSON: integer 10000000000000000 outside the safe-integer range [-(2^53-1), 2^53-1]"
+        );
+        let v: serde_json::Value = serde_json::from_str(r#"{"n":1e16}"#).unwrap();
+        assert!(canonical_json(&v).is_err());
+        let v: serde_json::Value = serde_json::from_str(r#"{"n":1e21}"#).unwrap();
+        assert_eq!(canonical_json(&v).unwrap(), br#"{"n":1e+21}"#);
+    }
+
     #[test]
     // 1608882928643910.25 is exactly representable (spacing 0.25 at this size).
     #[allow(clippy::excessive_precision)]

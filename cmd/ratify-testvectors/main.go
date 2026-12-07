@@ -50,6 +50,13 @@ func signCertBypassingIssuanceHygiene(cert *ratify.DelegationCert, priv ratify.H
 	if err != nil {
 		panic(fmt.Errorf("sign bytes for %s: %w", cert.CertID, err))
 	}
+	signCertOverBytes(cert, data, priv)
+}
+
+// signCertOverBytes signs the given bytes as the cert's signable. It lets a
+// fixture carry a signature over bytes the reference encoder refuses to
+// produce, so verifiers can be checked to refuse them too.
+func signCertOverBytes(cert *ratify.DelegationCert, data []byte, priv ratify.HybridPrivateKey) {
 	edSig := ed25519.Sign(priv.Ed25519, data)
 	mlSig := make([]byte, mldsa65.SignatureSize)
 	// Deterministic mode, no domain separator — identical to the SDK's
@@ -258,6 +265,15 @@ type fixture struct {
 	// Ed25519Acceptance carries the cases of the ed25519_acceptance kind.
 	Ed25519Acceptance *ed25519AcceptanceBlock `json:"ed25519_acceptance,omitempty"`
 	Expected          expectedBlock           `json:"expected"`
+
+	// wireRewrites edit the written JSON text, for a fixture whose wire
+	// spelling differs from what encoding/json writes (not serialized).
+	wireRewrites []wireRewrite
+}
+
+type wireRewrite struct {
+	from, to string
+	count    int
 }
 
 type expectedBlock struct {
@@ -3270,6 +3286,7 @@ var fixtureGenerators = []func() *fixture{
 	genTimeWindowBadEndTrailingSpace,
 	genTimeWindowBadStartAndUnknownZone,
 	genConstraintGeoCircleSeventeenDigitsAccept,
+	genConstraintMaxAmountBeyondSafeIntegerRejected,
 	genTransactionReceiptTwoPartyValid,
 	genRejectTransactionReceiptMissingPartySignature,
 	genRejectTransactionReceiptPartyTampered,
@@ -3329,6 +3346,12 @@ func writeFixture(dir string, fx *fixture) error {
 	data, err := json.MarshalIndent(fx, "", "  ")
 	if err != nil {
 		return err
+	}
+	for _, r := range fx.wireRewrites {
+		if n := strings.Count(string(data), r.from); n != r.count {
+			return fmt.Errorf("%s: wire rewrite %q matched %d times, want %d", fx.Name, r.from, n, r.count)
+		}
+		data = []byte(strings.ReplaceAll(string(data), r.from, r.to))
 	}
 	// Ensure trailing newline for POSIX-friendly diffs.
 	data = append(data, '\n')
@@ -3707,4 +3730,70 @@ func genConstraintGeoCircleSeventeenDigitsAccept() *fixture {
 			"numbers exactly to rebuild the signed bytes: accepted.",
 		"00000000-0000-0000-0000-000000000090", ratify.ScopeVehicleOperate, c, ctx,
 		&verifierContextInput{CurrentLat: f64(-19.971749711342042), CurrentLon: f64(12.336305790755759)}, "", "")
+}
+
+func genConstraintMaxAmountBeyondSafeIntegerRejected() *fixture {
+	const name = "constraint_max_amount_beyond_safe_integer_rejected"
+	human := newEntity("human_root", 0x01)
+	agent := newEntity("agent", 0x02)
+	cert := buildCertWithConstraints("00000000-0000-0000-0000-000000000091", human, agent,
+		[]string{ratify.ScopeTransactPurchase},
+		[]ratify.Constraint{{Type: ratify.ConstraintMaxAmount, MaxAmount: 1e15, Currency: "USD"}},
+		fixtureIssuedAt, fixtureExpiresAt)
+	// Sign the bytes an encoder without the safe-integer rule wrote for a
+	// bound of 1e16: the integer token 10000000000000000. SPEC §6.2 forbids
+	// that token, so every verifier must refuse to rebuild these bytes.
+	data, err := ratify.DelegationSignBytes(&cert)
+	if err != nil {
+		panic(err)
+	}
+	const okBound, badBound = `"max_amount":1000000000000000,`, `"max_amount":10000000000000000,`
+	if strings.Count(string(data), okBound) != 1 {
+		panic(name + ": bound not found in sign bytes")
+	}
+	signCertOverBytes(&cert, []byte(strings.Replace(string(data), okBound, badBound, 1)), human.priv)
+	cert.Constraints[0].MaxAmount = 1e16
+
+	bundle := buildBundle(agent, []ratify.DelegationCert{cert}, deterministicChallenge(name), fixtureNow)
+	opts := ratify.VerifyOptions{
+		RequiredScope: ratify.ScopeTransactPurchase,
+		Now:           unixTime(fixtureNow),
+		Context:       ratify.VerifierContext{RequestedAmount: 50, RequestedCurrency: "USD", HasAmount: true},
+	}
+	result := ratify.Verify(&bundle, opts)
+	const wantReason = "bad_signature: cert 0: serializing delegation for verification: canonical JSON: " +
+		"integer 10000000000000000 outside the safe-integer range [-(2^53-1), 2^53-1]"
+	if result.Valid || string(result.IdentityStatus) != "invalid" || result.ErrorReason != wantReason {
+		panic(fmt.Errorf("%s: reference verifier returned valid=%v %s %q", name, result.Valid, result.IdentityStatus, result.ErrorReason))
+	}
+	challengeBytes := ratify.ChallengeSignBytesWithStream(bundle.Challenge, bundle.ChallengeAt, bundle.SessionContext, bundle.StreamID, bundle.StreamSeq)
+	return &fixture{
+		Name: name,
+		Description: "max_amount 1e16 USD, spelled 1e+16 on the wire, signed over the bytes an encoder without the " +
+			"safe-integer rule wrote (the integer 10000000000000000). Canonical JSON may not contain an integer " +
+			"beyond 2^53-1 (SPEC §6.2), so every SDK refuses to build these signed bytes: bad_signature. The " +
+			"expected delegation_sign_bytes_hex entry is empty because building the bytes must fail.",
+		ProtocolVersion: ratify.ProtocolVersion,
+		Kind:            "verify",
+		Entities:        []entity{human, agent},
+		Timestamps: map[string]int64{
+			"verifier_now": fixtureNow,
+			"challenge_at": bundle.ChallengeAt,
+		},
+		ChallengeHex:    hex.EncodeToString(bundle.Challenge),
+		CertChain:       []ratify.DelegationCert{cert},
+		Bundle:          &bundle,
+		VerifierContext: &verifierContextInput{RequestedAmount: f64(50), RequestedCurrency: "USD"},
+		Expected: expectedBlock{
+			DelegationSignBytesHex: []string{""},
+			ChallengeSignBytesHex:  hex.EncodeToString(challengeBytes),
+			VerifyOptions:          &verifyOptionsInput{RequiredScope: ratify.ScopeTransactPurchase, Now: fixtureNow},
+			VerifyResult:           &result,
+		},
+		// encoding/json writes 1e16 as 10000000000000000, which strict wire
+		// decoders reject as an out-of-range integer. Spell it 1e+16, the
+		// form a float-writing JSON encoder produces, so the cert decodes
+		// and the refusal happens when the signed bytes are rebuilt.
+		wireRewrites: []wireRewrite{{`"max_amount": 10000000000000000,`, `"max_amount": 1e+16,`, 2}},
+	}
 }

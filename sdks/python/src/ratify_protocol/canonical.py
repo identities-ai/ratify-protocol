@@ -128,6 +128,21 @@ def _encode_float(v: float) -> str:
     return sign + out
 
 
+_MAX_SAFE_INTEGER = 2**53 - 1
+
+
+def _check_safe_integer(token: str) -> str:
+    """Canonical JSON may not carry an integer token beyond 2^53-1 (SPEC
+    §6.2). A whole-number float from 2^53 up to 1e21 is written as such a
+    token, so it is refused here as Go refuses it; 1e21 and above use an
+    exponent and pass."""
+    if not any(c in token for c in ".eE") and abs(int(token)) > _MAX_SAFE_INTEGER:
+        raise ValueError(
+            f"canonical JSON: integer {token} outside the safe-integer range [-(2^53-1), 2^53-1]"
+        )
+    return token
+
+
 def _encode(v: Any) -> str:
     if v is None or isinstance(v, _JsonNull):
         return "null"
@@ -136,9 +151,9 @@ def _encode(v: Any) -> str:
     if v is False:
         return "false"
     if isinstance(v, int) and not isinstance(v, bool):
-        return str(v)
+        return _check_safe_integer(str(v))
     if isinstance(v, float):
-        return _encode_float(v)
+        return _check_safe_integer(_encode_float(v))
     if isinstance(v, str):
         return _encode_string(v)
     if isinstance(v, (bytes, bytearray)):

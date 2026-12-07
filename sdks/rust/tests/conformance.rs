@@ -255,8 +255,18 @@ fn run_verify_fixture(fx: &Fixture) {
 
     // Canonical signing bytes per cert.
     for (i, cert) in chain.iter().enumerate() {
-        let got = hex_encode(&delegation_sign_bytes(cert));
         let want = &fx.expected.delegation_sign_bytes_hex[i];
+        // An empty expected entry means the cert has no canonical bytes:
+        // building them must fail.
+        if want.is_empty() {
+            assert!(
+                delegation_sign_bytes(cert).is_err(),
+                "cert {} sign bytes must fail in fixture {}",
+                i, fx.name
+            );
+            continue;
+        }
+        let got = hex_encode(&delegation_sign_bytes(cert).expect("sign bytes"));
         assert_eq!(
             &got, want,
             "cert {} canonical sign bytes drift in fixture {}",

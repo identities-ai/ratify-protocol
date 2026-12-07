@@ -1,7 +1,7 @@
 //! C API conformance tests — validates the C FFI layer against the same
 //! canonical test vectors used by Go, TypeScript, Python, and Rust
 //! (79 as of alpha.16: adds resource_path, extension params, depth-8; 82
-//! with the Ed25519 acceptance fixtures; 119 with the time_window fixtures; 150 with the numeric context fixtures).
+//! with the Ed25519 acceptance fixtures; 119 with the time_window fixtures; 151 with the numeric context fixtures).
 //!
 //! Every fixture is loaded and exercised through the C API:
 //!
@@ -15,7 +15,7 @@
 //! - "witness_entry"       — witness entry sign bytes + sig hex + verify (1 fixture)
 //! - "ed25519_acceptance"  - challenge signature verify per case (1 fixture)
 //!
-//! 150/150 fixtures pass. cross_sdk_vectors.json is a separate byte-equivalence
+//! 151/151 fixtures pass. cross_sdk_vectors.json is a separate byte-equivalence
 //! corpus with a different schema; it is skipped here and exercised by the Go,
 //! TypeScript, Python, and Rust suites (the C FFI does not expose the
 //! bundle-hash-from-JSON entry point those cross-SDK checks need).
@@ -419,6 +419,20 @@ unsafe fn check_verify_sign_bytes(
                 let c_cert = CString::new(cert_json).expect("cert json");
                 let mut err: *mut c_char = std::ptr::null_mut();
                 let got = ratify_delegation_sign_bytes_hex(c_cert.as_ptr(), &mut err);
+                // An empty expected entry means the cert has no canonical
+                // bytes: building them must fail.
+                if want[i].is_empty() {
+                    if got.is_null() {
+                        take_err(&mut err);
+                    } else {
+                        ratify_string_free(got);
+                        failures.push(format!(
+                            "{}: cert {i}: delegation_sign_bytes_hex succeeded; the fixture expects it to fail",
+                            fixture.name
+                        ));
+                    }
+                    continue;
+                }
                 if got.is_null() {
                     failures.push(format!(
                         "{}: cert {i}: delegation_sign_bytes_hex returned null: {}",

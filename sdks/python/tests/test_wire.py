@@ -47,6 +47,7 @@ def _canonical_text(value) -> str:
 _BUNDLES: list[tuple[str, dict]] = []
 _CERTS: list[tuple[str, dict]] = []
 _TOKENS: list[tuple[str, dict]] = []
+_UNENCODABLE: list[tuple[str, dict]] = []
 
 for _path in sorted(FIXTURE_DIR.glob("*.json")):
     with _path.open(encoding="utf-8") as _f:
@@ -55,6 +56,12 @@ for _path in sorted(FIXTURE_DIR.glob("*.json")):
         for _v in _fx["vectors"]:
             if _v["kind"] == "bundle_hash":
                 _BUNDLES.append((f"{_path.name}:{_v['name']}", _v["input"]["bundle"]))
+        continue
+    # A fixture whose expected sign bytes are empty carries a cert with no
+    # canonical form (a bound beyond the safe-integer range): it decodes, but
+    # encoding it must fail rather than emit an integer strict decoders reject.
+    if "" in (_fx.get("expected", {}).get("delegation_sign_bytes_hex") or []):
+        _UNENCODABLE.append((_path.name, _fx))
         continue
     if _fx.get("bundle"):
         _BUNDLES.append((_path.name, _fx["bundle"]))
@@ -79,6 +86,21 @@ def test_bundle_round_trip(name: str, raw: dict):
     bundle = decode_proof_bundle(json.dumps(raw))
     assert encode_proof_bundle(bundle) == canon
     assert decode_proof_bundle(encode_proof_bundle(bundle)) == bundle
+
+
+def test_unencodable_corpus_is_present():
+    assert _UNENCODABLE
+
+
+@pytest.mark.parametrize("name,fx", _UNENCODABLE, ids=[n for n, _ in _UNENCODABLE])
+def test_cert_beyond_safe_integer_decodes_but_does_not_encode(name: str, fx: dict):
+    bundle = decode_proof_bundle(json.dumps(fx["bundle"]))
+    with pytest.raises(ValueError, match="safe-integer range"):
+        encode_proof_bundle(bundle)
+    for raw in fx["cert_chain"]:
+        cert = decode_delegation_cert(json.dumps(raw))
+        with pytest.raises(ValueError, match="safe-integer range"):
+            encode_delegation_cert(cert)
 
 
 @pytest.mark.parametrize("name,raw", _CERTS, ids=[n for n, _ in _CERTS])

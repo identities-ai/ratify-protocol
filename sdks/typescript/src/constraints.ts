@@ -286,8 +286,13 @@ function evaluateConstraint(
       }
       const got = ctx.invocations_in_window(certID, c.window_s);
       // A negative count is not a count: the counter could not answer.
-      // Fail closed rather than read it as "no invocations".
-      if (typeof got !== "number" || Number.isNaN(got) || got < 0) {
+      // Fail closed rather than read it as "no invocations". NaN, infinity
+      // and non-numbers are refused too: NaN compares false against the
+      // limit and would otherwise pass. Same text as Python.
+      if (typeof got !== "number" || !Number.isFinite(got)) {
+        return "constraint_unverifiable: rate counter returned an invalid count";
+      }
+      if (got < 0) {
         return `constraint_unverifiable: rate counter returned negative count ${String(got)}`;
       }
       if (got >= c.count) {

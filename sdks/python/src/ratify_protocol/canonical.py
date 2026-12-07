@@ -16,7 +16,9 @@ Rules:
 from __future__ import annotations
 
 import base64
+import decimal
 import math
+import numbers
 from dataclasses import is_dataclass, fields
 from typing import Any
 
@@ -38,6 +40,23 @@ class _JsonNull:
 
 
 JSON_NULL = _JsonNull()
+
+
+
+def to_binary64(x: Any) -> float | None:
+    """The binary64 value the other SDKs would hold for a Python number:
+    int, float, Decimal and Fraction convert exactly as float() rounds them;
+    a value too large becomes infinity and a signaling NaN becomes NaN, so
+    callers refuse them instead of raising. bool and non-numbers (str, None)
+    return None: they are not numbers, though float() would accept some."""
+    if isinstance(x, bool) or not isinstance(x, (numbers.Real, decimal.Decimal)):
+        return None
+    try:
+        return float(x)
+    except OverflowError:
+        return -math.inf if x < 0 else math.inf
+    except (ValueError, decimal.InvalidOperation):  # Decimal("sNaN")
+        return math.nan
 
 
 def wrap_json_nulls(v: Any) -> Any:

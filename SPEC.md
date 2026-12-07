@@ -512,7 +512,7 @@ Application-supplied inputs for evaluating first-class constraints at verify tim
 |---|---|---|---|
 | `CurrentLat` | `float64` | `geo_circle`, `geo_polygon`, `geo_bbox` | Agent's current latitude (WGS-84). |
 | `CurrentLon` | `float64` | `geo_circle`, `geo_polygon`, `geo_bbox` | Agent's current longitude (WGS-84). |
-| `CurrentAltM` | `float64` | `geo_bbox` (when altitude bounds are set) | Agent's current altitude in meters. |
+| `CurrentAltM` | `float64` | `geo_bbox` (when altitude bounds are set) | Agent's current altitude in meters. In SDKs whose context has optional fields, an absent altitude against a bbox with altitude bounds is `constraint_unverifiable`. In SDKs where `HasLocation` covers the whole position (Go, C), setting `HasLocation` asserts that `CurrentAltM` is the real altitude; callers MUST supply it whenever a cert may carry altitude bounds. |
 | `HasLocation` | `bool` | `geo_circle`, `geo_polygon`, `geo_bbox` | Must be true for geo constraints to evaluate; false causes `constraint_unverifiable`. |
 | `CurrentSpeedMps` | `float64` | `max_speed_mps` | Agent's current velocity in meters per second (SI). |
 | `HasSpeed` | `bool` | `max_speed_mps` | Must be true for speed constraints to evaluate; false causes `constraint_unverifiable`. |

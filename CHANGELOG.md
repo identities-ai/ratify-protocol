@@ -40,6 +40,13 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   context must be reissued. Python's wire decoder now refuses the non-JSON
   literals `NaN` and `Infinity`, and a cert it cannot serialize fails the
   signature check instead of raising. Shared vectors pin the signed bytes.
+- **Cross-SDK agreement (v1):** Rust and C now parse JSON numbers with correct rounding. A constraint value with 16 or 17
+  significant digits could be read one binary step off, so a valid cert
+  signed by another SDK failed `bad_signature` there. A shared vector pins
+  it.
+- **Fail closed (v1):** Python's `max_rate` refuses a rate counter that
+  returns NaN or a non-number as `constraint_unverifiable`, as TypeScript
+  does. NaN compared false against the limit and let the request through.
 - **Cross-SDK agreement (v1):** constraint `error_reason` text is now
   byte-identical. TypeScript rounded an exact tie up (`1.13` where Go,
   Python and Rust write `1.12`) and wrote values of 1e21 or more with an

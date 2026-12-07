@@ -233,9 +233,17 @@ def _evaluate_constraint(
             return "malformed max_rate: count and window_s must be positive"
         got = ctx.invocations_in_window(cert_id, c.window_s)
         # A negative count is not a count: the counter could not answer.
-        # Fail closed rather than read it as "no invocations".
-        if got < 0:
-            return f"constraint_unverifiable: rate counter returned negative count {got}"
+        # Fail closed rather than read it as "no invocations". NaN and
+        # non-numbers are refused the same way (as TypeScript does): NaN
+        # compares false against every bound and would otherwise pass.
+        if (
+            isinstance(got, bool)
+            or not isinstance(got, (numbers.Real, decimal.Decimal))
+            or got != got  # NaN, including Decimal("NaN")
+            or got < 0
+        ):
+            shown = "NaN" if isinstance(got, (float, decimal.Decimal)) and got != got else got
+            return f"constraint_unverifiable: rate counter returned negative count {shown}"
         if got >= c.count:
             return f"rate limit exceeded: {got} invocations in last {c.window_s}s (max {c.count})"
         return None

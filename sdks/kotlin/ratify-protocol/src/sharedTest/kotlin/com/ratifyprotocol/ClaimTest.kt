@@ -603,22 +603,49 @@ class ClaimTest {
      * (which would pass this vector's max_amount 0 limit).
      */
     @Test fun omittedAmountIsConfigurationInvalidBeforeClaim() = runBlocking {
+        val omittedAmount = ConstraintContext(requestedCurrency = "USD", hasAmount = true)
+        assertPreflightAfterDecode(omittedAmount)
         val base = request("amount_zero_zero")
         fun with(context: ConstraintContext) = VerifyRequest(base.bundle, base.expected, base.contextPolicy,
             base.requiredScope, base.verifierNamespace, base.replayEpoch, base.verifierId, base.now,
             base.maxChallengeAgeSeconds, base.futureSkewSeconds, context, base.tzdbVersion, base.statusKeys,
             base.statusPolicy)
-        val omitted = UnavailableClaimStore()
-        val outcome = verifyProofBundle(with(ConstraintContext(requestedCurrency = "USD", hasAmount = true)), omitted)
-        assertEquals(VerifyStage.PREFLIGHT, outcome.stage)
-        assertEquals(ErrorClass.CONFIGURATION_INVALID, outcome.errorClass)
-        assertEquals(0, omitted.calls)
         // An explicit zero is a real amount: preflight passes and the claim is attempted.
         val explicit = UnavailableClaimStore()
         val control = verifyProofBundle(
             with(ConstraintContext(requestedAmountMicros = 0, requestedCurrency = "USD", hasAmount = true)), explicit)
         assertEquals(ErrorClass.CLAIM_STORE_UNAVAILABLE, control.errorClass)
         assertEquals(1, explicit.calls)
+    }
+
+    /**
+     * Request-context text with an unpaired surrogate cannot cross to the core
+     * as UTF-8. In verification it is still a SPEC-v2 §6.2 step-2 failure: a
+     * preflight outcome after the bundle decodes, never an exception.
+     */
+    @Test fun invalidContextTextIsConfigurationInvalidAfterDecode() = runBlocking {
+        assertPreflightAfterDecode(ConstraintContext(hasResource = true, requestedResourceId = "\uD800"))
+    }
+
+    /**
+     * A bad request context is configuration_invalid with zero claims when the
+     * bundle decodes, and the bundle's malformed result comes first when it
+     * does not. Uses the amount_zero_zero vector, whose max_amount 0 limit an
+     * amount read as 0 would pass.
+     */
+    private suspend fun assertPreflightAfterDecode(context: ConstraintContext) {
+        val base = request("amount_zero_zero")
+        for ((bundle, want) in listOf(base.bundle to ErrorClass.CONFIGURATION_INVALID,
+            "{".toByteArray() to ErrorClass.MALFORMED)) {
+            val req = VerifyRequest(bundle, base.expected, base.contextPolicy, base.requiredScope,
+                base.verifierNamespace, base.replayEpoch, base.verifierId, base.now, base.maxChallengeAgeSeconds,
+                base.futureSkewSeconds, context, base.tzdbVersion, base.statusKeys, base.statusPolicy)
+            val store = UnavailableClaimStore()
+            val outcome = verifyProofBundle(req, store)
+            assertEquals(VerifyStage.PREFLIGHT, outcome.stage)
+            assertEquals(want, outcome.errorClass)
+            assertEquals(0, store.calls)
+        }
     }
 
     fun verifierCorpusPreflightOrdering() = runBlocking {

@@ -37,20 +37,32 @@ public class ConstraintContext(
     public val extensionValues: Map<String, String> = extensionValues.toMap()
     internal val missingAmount: Boolean get() = hasAmount && requestedAmountMicros == null
 
+    /** True when a text member is not valid Unicode and so cannot cross as UTF-8. */
+    internal val hasInvalidText: Boolean get() =
+        !(listOf(requestedCurrency, requestedResourceId, requestedPath) +
+            extensionCounts.keys + extensionValues.keys + extensionValues.values).all(::isWellFormedUtf16)
+
     // A missing amount crosses as -1, outside 0..2^53-1, so the core reports
     // configuration_invalid at its SPEC-v2 §6.2 step (after the bundle
     // decodes) instead of evaluating an amount of 0. Text that is not valid
-    // Unicode cannot cross as UTF-8, so it is refused here.
+    // Unicode cannot cross as UTF-8: outside verification it is refused here,
+    // and verification defers it (see VerifyRequest.toFfi).
     internal fun toFfi(): FfiConstraintContext {
-        val text = listOf(requestedCurrency, requestedResourceId, requestedPath) +
-            extensionCounts.keys + extensionValues.keys + extensionValues.values
-        if (!text.all(::isWellFormedUtf16)) {
-            throw RatifyException.Protocol(ErrorClass.CONFIGURATION_INVALID,
-                "v2 request context text must be valid Unicode (no unpaired surrogate)")
-        }
-        return FfiConstraintContext(requestedAmountMicros ?: if (hasAmount) -1 else 0, requestedCurrency,
-            hasAmount, requestedResourceId, requestedPath, hasResource, extensionCounts, extensionValues)
+        if (hasInvalidText) throw invalidContextText()
+        return ffiContext(requestedCurrency, requestedResourceId, requestedPath, extensionCounts, extensionValues)
     }
+
+    /** [toFfi] with invalid text replaced by empty text, for a deferred verification failure. */
+    internal fun toFfiWithoutInvalidText(): FfiConstraintContext {
+        fun clean(s: String) = if (isWellFormedUtf16(s)) s else ""
+        return ffiContext(clean(requestedCurrency), clean(requestedResourceId), clean(requestedPath),
+            extensionCounts.filterKeys(::isWellFormedUtf16),
+            extensionValues.filterKeys(::isWellFormedUtf16).mapValues { clean(it.value) })
+    }
+
+    private fun ffiContext(currency: String, resourceId: String, path: String, counts: Map<String, Long>,
+        values: Map<String, String>) = FfiConstraintContext(requestedAmountMicros ?: if (hasAmount) -1 else 0,
+        currency, hasAmount, resourceId, path, hasResource, counts, values)
     internal constructor(f: FfiConstraintContext) : this(f.requestedAmountMicros, f.requestedCurrency,
         f.hasAmount, f.requestedResourceId, f.requestedPath, f.hasResource, f.extensionCounts, f.extensionValues)
 }
@@ -111,6 +123,9 @@ public fun validateRequestContext(context: ConstraintContext): Unit = ffi {
     }
     ffiValidateRequestContext(context.toFfi())
 }
+
+internal fun invalidContextText() = RatifyException.Protocol(ErrorClass.CONFIGURATION_INVALID,
+    "v2 request context text must be valid Unicode (no unpaired surrogate)")
 
 private fun isWellFormedUtf16(s: String): Boolean {
     var i = 0

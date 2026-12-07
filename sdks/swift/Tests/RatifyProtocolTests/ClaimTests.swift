@@ -204,13 +204,23 @@ final class ClaimTests: XCTestCase {
                 context: context, tzdbVersion: base.tzdbVersion, statusKeys: base.statusKeys,
                 statusPolicy: base.statusPolicy)
         }
-        let omitted = UnavailableClaimStore()
-        let outcome = try await Ratify.verifyProofBundle(
-            with(ConstraintContext(requestedCurrency: "USD", hasAmount: true)), claimStore: omitted)
-        XCTAssertEqual(outcome.stage, .preflight)
-        XCTAssertEqual(outcome.errorClass, .configurationInvalid, outcome.errorDetail ?? "")
-        let omittedCalls = await omitted.calls
-        XCTAssertEqual(omittedCalls, 0)
+        // A decoding bundle reports configuration_invalid; a bundle that does
+        // not decode reports malformed first. Neither reaches the claim store.
+        let omittedAmount = ConstraintContext(requestedCurrency: "USD", hasAmount: true)
+        for (bundle, want) in [(base.bundle, ErrorClass.configurationInvalid), (Data("{".utf8), .malformed)] {
+            let req = VerifyRequest(bundle: bundle, expected: base.expected, contextPolicy: base.contextPolicy,
+                requiredScope: base.requiredScope, verifierNamespace: base.verifierNamespace,
+                replayEpoch: base.replayEpoch, verifierId: base.verifierId, now: base.now,
+                maxChallengeAgeSeconds: base.maxChallengeAgeSeconds, futureSkewSeconds: base.futureSkewSeconds,
+                context: omittedAmount, tzdbVersion: base.tzdbVersion, statusKeys: base.statusKeys,
+                statusPolicy: base.statusPolicy)
+            let store = UnavailableClaimStore()
+            let outcome = try await Ratify.verifyProofBundle(req, claimStore: store)
+            XCTAssertEqual(outcome.stage, .preflight)
+            XCTAssertEqual(outcome.errorClass, want, outcome.errorDetail ?? "")
+            let calls = await store.calls
+            XCTAssertEqual(calls, 0)
+        }
         // An explicit zero is a real amount: preflight passes and the claim is attempted.
         let explicit = UnavailableClaimStore()
         let control = try await Ratify.verifyProofBundle(

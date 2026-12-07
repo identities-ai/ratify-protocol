@@ -1,9 +1,12 @@
-// The request context of SPEC-v2 §5.2, mirroring Go validateV2RequestContext.
+// The request context of SPEC-v2 §5.2 and the time_window denial detail,
+// mirroring Go validateV2RequestContext and evaluateConstraintV2.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { evaluateConstraintV2 } from "../../src/constraints_v2.js";
 import { v2ErrorClassOf } from "../../src/errors_v2.js";
+import { TZDB_VERSION_V2 } from "../../src/tzdb_v2.js";
 import { validateV2RequestContext } from "../../src/verify_v2.js";
 
 test("request context: has_amount with an absent amount is configuration_invalid", () => {
@@ -21,4 +24,12 @@ test("request context: has_amount with an absent amount is configuration_invalid
   }
   // An explicit zero amount is a real request and stays valid.
   validateV2RequestContext({ hasAmount: true, requestedCurrency: "USD", requestedAmountMicros: 0 });
+});
+
+test("time_window denial names the local time as HH:MM like the other SDKs", () => {
+  const now = Date.UTC(2027, 0, 15, 8, 5) / 1000;
+  assert.throws(
+    () => evaluateConstraintV2({ type: "time_window", start: "09:00", end: "17:00", tz: "UTC" }, {}, TZDB_VERSION_V2, now),
+    { message: "current 08:05 is outside [09:00, 17:00] UTC" },
+  );
 });

@@ -153,3 +153,10 @@ def test_context_hash_presence_follows_go():
 
 
 D_SNAN = Decimal("sNaN")
+
+
+def test_max_rate_prints_large_counts_in_the_shared_number_form():
+    # 10**18 + 128 is not exactly representable; every SDK prints the binary64 value.
+    rate = Constraint(type="max_rate", count=5, window_s=60)
+    ctx = VerifierContext(invocations_in_window=lambda _c, _w: 1000000000000000128)
+    assert ev(rate, ctx) == "rate limit exceeded: 1000000000000000100 invocations in last 60s (max 5)"

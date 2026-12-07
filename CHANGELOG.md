@@ -50,7 +50,7 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   NaN compared false against the limit and let the request through. Python's
   PolicyVerdict context hash reads numbers the same way as constraint
   evaluation: a string, bool, NaN or infinity raises `ValueError` instead
-  of being coerced.
+  of being coerced. TypeScript's context hash throws for the same values.
 - **Cross-SDK agreement (v1):** constraint `error_reason` text is now
   byte-identical. TypeScript rounded an exact tie up (`1.13` where Go,
   Python and Rust write `1.12`) and wrote values of 1e21 or more with an

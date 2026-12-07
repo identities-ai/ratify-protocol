@@ -180,6 +180,20 @@ export function verifierContextHash(ctx: VerifierContext): Uint8Array {
   const hasLocation = ctx.current_lat !== undefined && ctx.current_lon !== undefined;
   const hasSpeed = ctx.current_speed_mps !== undefined;
   const hasAmount = ctx.requested_amount !== undefined;
+  // A present numeric field must be a finite number, as in Python and as
+  // Go's types guarantee: never hash a string or bool in its place.
+  const fields = {
+    current_alt_m: hasLocation ? ctx.current_alt_m : undefined,
+    current_lat: hasLocation ? ctx.current_lat : undefined,
+    current_lon: hasLocation ? ctx.current_lon : undefined,
+    current_speed_mps: ctx.current_speed_mps,
+    requested_amount: ctx.requested_amount,
+  };
+  for (const [name, v] of Object.entries(fields)) {
+    if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v))) {
+      throw new Error(`verifier context ${name}: must be a finite number`);
+    }
+  }
   const signable = {
     current_alt_m: hasLocation ? (ctx.current_alt_m ?? 0) : 0,
     current_lat: hasLocation ? ctx.current_lat! : 0,

@@ -244,7 +244,7 @@ def _evaluate_constraint(
         n = to_binary64(got)
         if n is None or not math.isfinite(n):
             return "constraint_unverifiable: rate counter returned an invalid count"
-        shown = str(got) if isinstance(got, int) else _encode_float(n)
+        shown = _encode_float(n)
         if n < 0:
             return f"constraint_unverifiable: rate counter returned negative count {shown}"
         if n >= c.count:

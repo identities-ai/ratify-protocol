@@ -6,8 +6,28 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
 
 ---
 
-## Unreleased
+## v2.0.0-beta.3 (2026-12-07)
 
+Protocol v2 request context now behaves the same in all seven SDKs, and
+the Protocol v1 fixes released in v1.0.0-alpha.22 (the NaN fail-open in
+constraint evaluation, cross-SDK number handling, Ed25519 acceptance and
+exact IANA zone names) are carried on this line as well. Dependency and
+toolchain updates are listed below.
+
+- **Protocol v2 request context (all seven SDKs).** `has_amount` without
+  `requested_amount_micros` is now `configuration_invalid` before claim, as
+  Go already did. Python and C read the missing amount as 0, and TypeScript
+  returned unverifiable. Swift, Kotlin and C report the error after bundle
+  decode, in the order of SPEC-v2 §6.2. New object-negative vectors pin
+  malformed `time_window` HH:MM spellings and non-canonical `params`
+  numbers (`-0`, `1.0`, `1e2`). TypeScript reports the `time_window` denial
+  detail as HH:MM like the other SDKs and type-checks request-context flags
+  and strings at runtime. Kotlin reports an unpaired surrogate in
+  request-context text as `configuration_invalid` instead of an internal
+  error. Go's `ConstraintV2.UnmarshalJSON` applies the same strict wire
+  check as the object decoders. **API change:** Swift and Kotlin
+  `ConstraintContext.requestedAmountMicros` is now optional (`Int64?`,
+  `Long?`); pass `nil` or `null` when there is no amount.
 - **Security (v1 verifier, all SDKs):** constraint evaluation now refuses
   unusable numeric context. Before this fix, a `max_amount`, `max_speed_mps`,
   `geo_bbox`, `geo_circle` or `geo_polygon` constraint passed when the
@@ -139,6 +159,9 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   `ed25519-dalek` 3) declares that minimum. Their library builds previously
   needed Rust 1.85 at most; the Rust SDK's test dependencies already needed
   1.88.
+- Updated `serde_json` to 1.0.157 in every Rust lockfile
+  (RUSTSEC-2026-0649, RUSTSEC-2026-0650). The SDK crates do not enable the
+  `raw_value` feature both advisories need.
 - Raised the Python SDK's minimum `cryptography` version to 50.0, which
   excludes releases with published security advisories.
 - CI checks every ML-DSA-65 verification and signature of the Protocol v1

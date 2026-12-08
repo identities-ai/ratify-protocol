@@ -327,7 +327,11 @@ jobs:
           mkdir -p dist/mobile
           if [ -n "$MOBILE_CANDIDATE_RUN" ]; then
             [[ "$MOBILE_CANDIDATE_RUN" =~ ^[0-9]+$ ]]
-            gh run download "$MOBILE_CANDIDATE_RUN" -n mobile-v2-candidates -D dist/mobile
+            artifact=mobile-v2-candidates
+            if [ "$(gh run view "$MOBILE_CANDIDATE_RUN" --json workflowName --jq .workflowName)" = "Mobile v2" ]; then
+              artifact="mobile-v2-candidates-$(gh run view "$MOBILE_CANDIDATE_RUN" --json headSha --jq .headSha)"
+            fi
+            gh run download "$MOBILE_CANDIDATE_RUN" -n "$artifact" -D dist/mobile
           else
             test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = true
             gh release download "$RELEASE_TAG" -D dist/mobile
@@ -368,7 +372,11 @@ jobs:
           mkdir -p dist/mobile
           if [ -n "$MOBILE_CANDIDATE_RUN" ]; then
             [[ "$MOBILE_CANDIDATE_RUN" =~ ^[0-9]+$ ]]
-            gh run download "$MOBILE_CANDIDATE_RUN" -n mobile-v2-candidates -D dist/mobile
+            artifact=mobile-v2-candidates
+            if [ "$(gh run view "$MOBILE_CANDIDATE_RUN" --json workflowName --jq .workflowName)" = "Mobile v2" ]; then
+              artifact="mobile-v2-candidates-$(gh run view "$MOBILE_CANDIDATE_RUN" --json headSha --jq .headSha)"
+            fi
+            gh run download "$MOBILE_CANDIDATE_RUN" -n "$artifact" -D dist/mobile
           else
             gh release download "$RELEASE_TAG" -D dist/mobile
           fi

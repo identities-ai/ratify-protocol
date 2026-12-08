@@ -19,6 +19,7 @@ import {
   encodeProofBundle,
   encodeSessionToken,
 } from "../src/index.js";
+import { toWireText } from "../test/helpers/wire_text.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const FIXTURE_DIR = join(__dirname, "..", "..", "..", "testvectors", "v1");
@@ -41,13 +42,29 @@ function assertCorpusSize(bundles: number, tokens: number): void {
   }
 }
 
+// Fixtures whose bundle no encoder may write: the cert carries a value whose
+// canonical form is an integer beyond 2^53-1 (SPEC §6.2). The walk asserts
+// the refusal instead of transporting the bundle.
+const ENCODE_REFUSED = new Set(["constraint_max_amount_beyond_safe_integer_rejected.json"]);
+
+function assertEncodeRefused(name: string, raw: unknown): void {
+  let encoded: string | undefined;
+  try {
+    encoded = encodeProofBundle(decodeProofBundle(toWireText(raw)));
+  } catch (err) {
+    if (String(err).includes("outside the safe-integer range")) return;
+    throw err;
+  }
+  throw new Error(`wire-transport-check: ${name} encoded a bundle it must refuse (${encoded.length} bytes)`);
+}
+
 function collect(): Doc {
   const bundles: Entry[] = [];
   const tokens: Entry[] = [];
   const addBundle = (name: string, raw: unknown) => {
     bundles.push({
       name,
-      encoded: encodeProofBundle(decodeProofBundle(JSON.stringify(raw))),
+      encoded: encodeProofBundle(decodeProofBundle(toWireText(raw))),
     });
   };
   for (const file of readdirSync(FIXTURE_DIR).filter((f) => f.endsWith(".json")).sort()) {
@@ -58,12 +75,16 @@ function collect(): Doc {
       }
       continue;
     }
+    if (ENCODE_REFUSED.has(file)) {
+      assertEncodeRefused(file, fx.bundle);
+      continue;
+    }
     if (fx.bundle) addBundle(file, fx.bundle);
     if (fx.session_token?.token) {
       tokens.push({
         name: file,
         encoded: encodeSessionToken(
-          decodeSessionToken(JSON.stringify(fx.session_token.token)),
+          decodeSessionToken(toWireText(fx.session_token.token)),
         ),
       });
     }

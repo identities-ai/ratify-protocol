@@ -6,7 +6,15 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
 
 ---
 
-## Unreleased
+## v1.0.0-alpha.22 (2026-12-07)
+
+A security and cross-SDK agreement release for the v1 line in all five SDKs.
+It fixes a fail-open in constraint evaluation (NaN and other unusable numeric
+context), makes every SDK write and refuse the same numbers, applies one
+Ed25519 acceptance rule, and accepts only exact IANA zone names in
+`time_window`. Some canonical bytes change, so certs carrying the affected
+values must be reissued (see the Compatibility notes below). The fixture set grows to
+151. The protocol version remains 1. Protocol v2 is released separately.
 
 ### Security
 
@@ -130,6 +138,9 @@ For the release process and SDK coordination, see [`docs/RELEASES.md`](docs/RELE
   ML-DSA-65 verification and signature of the Python test suite with
   pyca/cryptography as an independent second implementation and fails on
   any disagreement; pqcrypto remains the ML-DSA-65 backend.
+- Updated `serde_json` to 1.0.157 in the Rust, C, Python native and demo
+  lockfiles (RUSTSEC-2026-0649, RUSTSEC-2026-0650). Neither advisory is
+  reachable in the v1 crates, which do not enable the `raw_value` feature.
 - Moved the Rust SDK and every crate built on it (C, the Python native
   extension and the Rust demo) to `ed25519-dalek` 3.0 and `curve25519-dalek`
   5.1, which fixes RUSTSEC-2026-0620 (incorrect scalar multiplication results

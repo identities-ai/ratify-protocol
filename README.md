@@ -178,7 +178,7 @@ go test ./...
 Or install as a module in your own project:
 
 ```bash
-go get github.com/identities-ai/ratify-protocol@v1.0.0-alpha.21
+go get github.com/identities-ai/ratify-protocol@v1.0.0-alpha.22
 ```
 
 ### TypeScript
@@ -196,7 +196,7 @@ npm test
 ### Python
 
 ```bash
-pip install ratify-protocol==1.0.0a21
+pip install ratify-protocol==1.0.0a22
 ```
 
 Or to run the conformance suite yourself:
@@ -212,7 +212,7 @@ pytest
 ### Rust
 
 ```bash
-cargo add ratify-protocol@1.0.0-alpha.21
+cargo add ratify-protocol@1.0.0-alpha.22
 ```
 
 Or to run the conformance suite yourself:
@@ -375,10 +375,10 @@ The 151 fixtures in `testvectors/v1/` are the canonical conformance set. **Any i
 
 | Implementation | Language | Conformance (`main`) | Install (latest release) |
 |---|---|---|---|
-| `github.com/identities-ai/ratify-protocol` | Go | ✅ 151/151 | `go get github.com/identities-ai/ratify-protocol@v1.0.0-alpha.21` |
+| `github.com/identities-ai/ratify-protocol` | Go | ✅ 151/151 | `go get github.com/identities-ai/ratify-protocol@v1.0.0-alpha.22` |
 | `@identities-ai/ratify-protocol` | TypeScript | ✅ 151/151 | `npm install @identities-ai/ratify-protocol` |
-| `ratify-protocol` | Python | ✅ 151/151 | `pip install ratify-protocol==1.0.0a21` |
-| `ratify-protocol` | Rust | ✅ 151/151 | `cargo add ratify-protocol@1.0.0-alpha.21` |
+| `ratify-protocol` | Python | ✅ 151/151 | `pip install ratify-protocol==1.0.0a22` |
+| `ratify-protocol` | Rust | ✅ 151/151 | `cargo add ratify-protocol@1.0.0-alpha.22` |
 | `sdks/c/` (`libratify_c`) | C / C++ | ✅ full C ABI conformance | pre-built archives or build from source: `sdks/c/` (Apache-2.0) |
 | *Swift* | — | planned | mobile wallet |
 | *Java / Kotlin* | — | planned | Android / JVM |

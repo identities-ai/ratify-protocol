@@ -1406,7 +1406,7 @@ The `AnchorResolver` provider interface (§17.8) is unrelated to this binding: i
 
 ## 14. Conformance
 
-An implementation MUST enforce the Ed25519 acceptance algorithm (§8.2.1) and signer-output rule (§8.1). An implementation is conformant if, for every fixture in `testvectors/v1/*.json` (151 fixtures as of v1.0.0-alpha.22, not counting the separate `cross_sdk_vectors.json` corpus: the 79 of the v1.0.0-alpha.21 conformance set plus `ed25519_acceptance.json`, `reject_ed25519_identity_r_cert.json`, `reject_ed25519_identity_agent_key.json`, the 46 `constraint_time_window_*.json` fixtures, and 23 numeric fixtures (`constraint_canonical_numbers.json`, a bound beyond the safe-integer range, and unusable or edge-case context for `max_amount`, `max_speed_mps`, `geo_circle`, `geo_bbox` and `geo_polygon`); alpha.15 had 63):
+An implementation MUST enforce the Ed25519 acceptance algorithm (§8.2.1) and signer-output rule (§8.1). An implementation is conformant if, for every fixture in `testvectors/v1/*.json` (151 fixtures as of v1.0.0-alpha.22, not counting the separate `cross_sdk_vectors.json` corpus: the 79 of the v1.0.0-alpha.22 conformance set plus `ed25519_acceptance.json`, `reject_ed25519_identity_r_cert.json`, `reject_ed25519_identity_agent_key.json`, the 46 `constraint_time_window_*.json` fixtures, and 23 numeric fixtures (`constraint_canonical_numbers.json`, a bound beyond the safe-integer range, and unusable or edge-case context for `max_amount`, `max_speed_mps`, `geo_circle`, `geo_bbox` and `geo_polygon`); alpha.15 had 63):
 
 - For `kind: "verify"` fixtures: the implementation's canonical-signing-bytes hex matches `expected.delegation_sign_bytes_hex` for every cert (an empty entry means the cert has no canonical form under §6.2, and building its signing bytes MUST fail); the challenge-signing-bytes hex matches `expected.challenge_sign_bytes_hex`; and running `Verify()` produces a `VerifyResult` equivalent to `expected.verify_result` (with `granted_scope` compared as a set).
 - For `kind: "scope"` fixtures: `ExpandScopes(scope_input)` matches `expected.expanded_scopes`.
@@ -1420,7 +1420,7 @@ An implementation MUST enforce the Ed25519 acceptance algorithm (§8.2.1) and si
 - The `verify` fixtures `reject_ed25519_identity_r_cert.json` and `reject_ed25519_identity_agent_key.json` carry an Ed25519 component that satisfies the cofactorless equation beside a valid ML-DSA-65 component, in a delegation certificate signature and in a challenge signature respectively, and §8.2.1 rejects each. They show that full proof-bundle verification, the path that authorizes live actions, applies §8.2.1; every other v1 signature check uses the same hybrid verification of §8.2.
 - Every signer applies the signer-output rule of §8.1, and each SDK that signs v1 objects tests that its signer refuses to emit a signature whose nonce point is the identity.
 
-**Ed25519 acceptance gate.** No SDK release after v1.0.0-alpha.21 that verifies or signs v1 objects ships unless every public binding that verifies v1 passes `ed25519_acceptance.json` and the two `verify` fixtures above with no skipped case, and every v1 signer passes the signer-output test. A divergence between bindings blocks the release.
+**Ed25519 acceptance gate.** No SDK release after v1.0.0-alpha.22 that verifies or signs v1 objects ships unless every public binding that verifies v1 passes `ed25519_acceptance.json` and the two `verify` fixtures above with no skipped case, and every v1 signer passes the signer-output test. A divergence between bindings blocks the release.
 
 The reference Go test `TestConformanceVectors` and every SDK conformance suite enforce these fixture contracts on every CI run. Cross-language interop is therefore tested continuously.
 
@@ -1834,4 +1834,4 @@ Until v1.0.0-beta.1, the closure remains functional: when both fields are set on
 
 ---
 
-*v1.0.0-alpha.21 · Identities AI · CC-BY-4.0 · Patent Pending*
+*v1.0.0-alpha.22 · Identities AI · CC-BY-4.0 · Patent Pending*

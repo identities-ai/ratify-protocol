@@ -5,7 +5,7 @@ Ratify verifies signed agent authority before an iOS or macOS app acts on it. Th
 The package supports iOS 17+ and macOS 14+. Add the tagged Swift package to your app:
 
 ```swift
-.package(url: "https://github.com/identities-ai/ratify-protocol.git", exact: "2.0.0-beta.2")
+.package(url: "https://github.com/identities-ai/ratify-protocol.git", exact: "2.0.0-beta.3")
 ```
 
 Select the `RatifyProtocol` product. The tagged [`Package.swift`](../../Package.swift) pins the release XCFramework by SHA-256. Source builds can use a locally built framework with `RATIFY_SWIFT_LOCAL_BINARY=1`.

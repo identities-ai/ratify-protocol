@@ -7,8 +7,8 @@ The AAR targets Android API 28+. Install the tagged release from Maven Central:
 ```kotlin
 repositories { mavenCentral() }
 dependencies {
-    implementation("com.ratifyprotocol:ratify-protocol:2.0.0-beta.2")
-    testImplementation("com.ratifyprotocol:ratify-protocol-testing:2.0.0-beta.2")
+    implementation("com.ratifyprotocol:ratify-protocol:2.0.0-beta.3")
+    testImplementation("com.ratifyprotocol:ratify-protocol-testing:2.0.0-beta.3")
 }
 ```
 

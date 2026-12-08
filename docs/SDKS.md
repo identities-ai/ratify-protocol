@@ -23,12 +23,12 @@ The Protocol v2 tree contains seven SDKs. Their publication gates and exact evid
 | **Python** | `ratify-protocol` (PyPI; v2 at `ratify_protocol.v2` through the `protocol-v2` extra) | `sdks/python/` | ✅ 151/151 fixtures; full `testvectors/v2` |
 | **Rust** | `ratify-protocol` (crates.io) | `sdks/rust/` | ✅ 151/151 fixtures; full `testvectors/v2` |
 | **C / C++ via C ABI** | `libratify_c` (GitHub Releases) | `sdks/c/` | ✅ 151/151 fixtures + API test suite; full `testvectors/v2` through the stateful v2 C ABI over the Rust implementation (also run on armv7 Linux, Raspberry Pi 2: 7152 checks, 0 failures, `2.0.0-beta.1`, 2026-10-27) |
-| **Swift (iOS, macOS)** | `RatifyProtocol` SwiftPM product at `2.0.0-beta.2` | `sdks/swift/` | Published v2 SDK; shared corpus and seven-file cross-SDK suite |
-| **Kotlin (Android)** | `com.ratifyprotocol:ratify-protocol:2.0.0-beta.2` on Maven Central | `sdks/kotlin/` | Published v2 SDK; shared corpus and seven-file cross-SDK suite |
+| **Swift (iOS, macOS)** | `RatifyProtocol` SwiftPM product at `2.0.0-beta.3` | `sdks/swift/` | Published v2 SDK; shared corpus and seven-file cross-SDK suite |
+| **Kotlin (Android)** | `com.ratifyprotocol:ratify-protocol:2.0.0-beta.3` on Maven Central | `sdks/kotlin/` | Published v2 SDK; shared corpus and seven-file cross-SDK suite |
 
-This tree carries two release lines. The v2 line (`2.0.0-beta.2`) covers Go
+This tree carries two release lines. The v2 line (`2.0.0-beta.3`) covers Go
 (module path `/v2`), TypeScript, Rust, C/C++, and Python: the `ratify-protocol`
-distribution (`2.0.0b2`) carries v1 at `ratify_protocol` and v2 at
+distribution (`2.0.0b3`) carries v1 at `ratify_protocol` and v2 at
 `ratify_protocol.v2`, and its `protocol-v2` extra installs the v2 native
 extension `ratify-protocol-native-v2`. The v1 native extra
 `ratify-protocol-native` stays on the v1 line (`1.0.0a21`), and a Python
@@ -82,7 +82,7 @@ platform's own APIs as external signers (SPEC-v2 §3.2), and the SDK checks
 every signature they return before using it.
 
 **Targets:** SwiftPM (XCFramework) for iOS 17+ and macOS 14+; an AAR on
-Maven Central for Android 9 (API 28)+. Both are published at `2.0.0-beta.2`.
+Maven Central for Android 9 (API 28)+. Both are published at `2.0.0-beta.3`.
 `RatifyProtocolTestSupport` and `ratify-protocol-testing` contain reference
 stores for tests; applications must provide durable production stores.
 Which key components are

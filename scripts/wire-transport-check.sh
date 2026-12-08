@@ -48,6 +48,25 @@ def assert_corpus_size(bundles: int, tokens: int) -> None:
         )
 
 
+# Fixtures whose bundle no encoder may write: the cert carries a value whose
+# canonical form is an integer beyond 2^53-1 (SPEC 6.2). The walk asserts
+# the refusal instead of transporting the bundle.
+ENCODE_REFUSED = {"constraint_max_amount_beyond_safe_integer_rejected.json"}
+
+
+def assert_encode_refused(name: str, raw: dict) -> None:
+    try:
+        encoded = encode_proof_bundle(decode_proof_bundle(json.dumps(raw)))
+    except ValueError as err:
+        if "outside the safe-integer range" in str(err):
+            return
+        raise
+    sys.exit(
+        f"wire-transport-check: {name} encoded a bundle it must refuse "
+        f"({len(encoded)} bytes)"
+    )
+
+
 def collect() -> dict:
     bundles, tokens = [], []
 
@@ -63,6 +82,9 @@ def collect() -> dict:
             for v in fx["vectors"]:
                 if v["kind"] == "bundle_hash":
                     add_bundle(f"{p.name}:{v['name']}", v["input"]["bundle"])
+            continue
+        if p.name in ENCODE_REFUSED:
+            assert_encode_refused(p.name, fx["bundle"])
             continue
         if fx.get("bundle"):
             add_bundle(p.name, fx["bundle"])

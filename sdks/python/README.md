@@ -32,11 +32,11 @@ at `ratify_protocol` and Protocol v2 at `ratify_protocol.v2`.
 # Protocol v1 and Protocol v2
 pip install "ratify-protocol[protocol-v2]==2.0.0b3"
 
-# Protocol v1 only, on the v1 maintenance release (v1.0.0-alpha.21)
-pip install "ratify-protocol==1.0.0a21"
+# Protocol v1 only, on the v1 maintenance release (v1.0.0-alpha.22)
+pip install "ratify-protocol==1.0.0a22"
 ```
 
-The base install keeps v1's requirements: `cryptography` (Ed25519 via OpenSSL), `pqcrypto>=0.3.4` (ML-DSA-65) and `tzdata`. Both binary dependencies ship wheels for Linux / macOS / Windows on CPython 3.10+. This matters because every published version of this package is a prerelease, so pip treats `2.0.0b3` as the newest release for anyone who installs or upgrades without a pin: a v1 user who upgrades or rebuilds lands on this release. The v1 API in it is unchanged, and `import ratify_protocol` never imports `ratify_protocol.v2`. Protocol v2's own requirements, the native signing extension `ratify-protocol-native-v2` and the IANA `tzdata` 2025.3 release, come only with the `protocol-v2` extra. To stay on the v1 release line, pin `ratify-protocol<2` or `ratify-protocol==1.0.0a21`.
+The base install keeps v1's requirements: `cryptography` (Ed25519 via OpenSSL), `pqcrypto>=0.3.4` (ML-DSA-65) and `tzdata`. Both binary dependencies ship wheels for Linux / macOS / Windows on CPython 3.10+. This matters because every published version of this package is a prerelease, so pip treats `2.0.0b3` as the newest release for anyone who installs or upgrades without a pin: a v1 user who upgrades or rebuilds lands on this release. The v1 API in it is unchanged, and `import ratify_protocol` never imports `ratify_protocol.v2`. Protocol v2's own requirements, the native signing extension `ratify-protocol-native-v2` and the IANA `tzdata` 2025.3 release, come only with the `protocol-v2` extra. To stay on the v1 release line, pin `ratify-protocol<2` or `ratify-protocol==1.0.0a22`.
 
 The Protocol v2 API is described in [Protocol v2](#protocol-v2) below.
 Runnable v2 programs are in

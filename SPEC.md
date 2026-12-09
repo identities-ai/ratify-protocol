@@ -1845,4 +1845,4 @@ Until v1.0.0-beta.1, the closure remains functional: when both fields are set on
 
 ---
 
-*v1.0.0-alpha.21 · Identities.AI, Inc. · CC-BY-4.0 · Patent Pending*
+*v1.0.0-alpha.22 · Identities.AI, Inc. · CC-BY-4.0 · Patent Pending*

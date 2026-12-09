@@ -92,11 +92,11 @@ brings:
 
 | SDK | v2 (beta line) | v1 (stays available) |
 | --- | --- | --- |
-| Go | `go get github.com/identities-ai/ratify-protocol/v2@v2.0.0-beta.1`, import `github.com/identities-ai/ratify-protocol/v2` | `go get github.com/identities-ai/ratify-protocol@v1.0.0-alpha.21` (original module path) |
-| TypeScript | `npm install @identities-ai/ratify-protocol@2.0.0-beta.1` (dist-tag `next`), import from `@identities-ai/ratify-protocol/v2` | `npm install @identities-ai/ratify-protocol@1.0.0-alpha.21` (dist-tag `latest`) |
-| Python | `pip install "ratify-protocol[protocol-v2]==2.0.0b1"`, import `ratify_protocol.v2` (the `protocol-v2` extra pulls in the `ratify-protocol-native-v2` signing backend) | `pip install ratify-protocol==1.0.0a21` (the v1 maintenance release), import `ratify_protocol` |
-| Rust | `cargo add ratify-protocol@2.0.0-beta.1`, use `ratify_protocol::v2` | `ratify-protocol = "=1.0.0-alpha.21"` |
-| C/C++ | `ratify-c` 2.x release archive or `cargo build --release` in `sdks/c`; `#include "ratify.h"` and call `ratify_v2_*`; check `ratify_v2_abi_version()` | the `1.0.0-alpha.21` release archive and its `ratify_*` ABI |
+| Go | `go get github.com/identities-ai/ratify-protocol/v2@v2.0.0-beta.3`, import `github.com/identities-ai/ratify-protocol/v2` | `go get github.com/identities-ai/ratify-protocol@v1.0.0-alpha.22` (original module path) |
+| TypeScript | `npm install @identities-ai/ratify-protocol@2.0.0-beta.3` (dist-tag `next`), import from `@identities-ai/ratify-protocol/v2` | `npm install @identities-ai/ratify-protocol@1.0.0-alpha.22` (dist-tag `latest`) |
+| Python | `pip install "ratify-protocol[protocol-v2]==2.0.0b3"`, import `ratify_protocol.v2` (the `protocol-v2` extra pulls in the `ratify-protocol-native-v2` signing backend) | `pip install ratify-protocol==1.0.0a22` (the v1 maintenance release), import `ratify_protocol` |
+| Rust | `cargo add ratify-protocol@2.0.0-beta.3`, use `ratify_protocol::v2` | `ratify-protocol = "=1.0.0-alpha.22"` |
+| C/C++ | `ratify-c` 2.x release archive or `cargo build --release` in `sdks/c`; `#include "ratify.h"` and call `ratify_v2_*`; check `ratify_v2_abi_version()` | the `1.0.0-alpha.22` release archive and its `ratify_*` ABI |
 
 Side by side in one build:
 
@@ -105,7 +105,7 @@ Side by side in one build:
 - **TypeScript:** the 2.x package exports the v2 API from
   `@identities-ai/ratify-protocol/v2` and keeps the v1 API at the package
   root. To keep the exact v1 release as well, add an alias:
-  `npm install ratify-v1@npm:@identities-ai/ratify-protocol@1.0.0-alpha.21`.
+  `npm install ratify-v1@npm:@identities-ai/ratify-protocol@1.0.0-alpha.22`.
   An unpinned install resolves to v1 until `2.0.0`.
 - **Python:** the 2.x `ratify-protocol` distribution keeps the v1 API at
   `ratify_protocol` and adds `ratify_protocol.v2`, so one environment runs
@@ -113,7 +113,7 @@ Side by side in one build:
   `ratify-protocol-native-v2` signing backend and the pinned `tzdata` release)
   come with the `protocol-v2` extra, and the base install keeps v1's. Every
   published version is a prerelease, so an install or upgrade without a pin
-  resolves to `2.0.0b1`; pin `ratify-protocol<2` or `==1.0.0a21` to stay on
+  resolves to `2.0.0b3`; pin `ratify-protocol<2` or `==1.0.0a22` to stay on
   the v1 release line. The exact v1 release cannot be installed next to 2.x
   in one environment because they share a distribution name, so a process
   that must run the exact v1 release uses its own environment.
@@ -123,7 +123,7 @@ Side by side in one build:
   `HybridPrivateKey::from_components(ed25519, ml_dsa_65)` and read it with
   `.ed25519()` and `.ml_dsa_65()`. Both buffers are wiped on drop. To keep the
   exact v1 release, rename it:
-  `ratify_v1 = { package = "ratify-protocol", version = "=1.0.0-alpha.21" }`.
+  `ratify_v1 = { package = "ratify-protocol", version = "=1.0.0-alpha.22" }`.
 - **C/C++:** the 2.x library exports the unchanged v1 `ratify_*` ABI next to
   the `ratify_v2_*` ABI. Check `ratify_v2_abi_version()` at startup.
 

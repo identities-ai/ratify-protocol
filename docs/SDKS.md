@@ -31,9 +31,9 @@ This tree carries two release lines. The v2 line (`2.0.0-beta.3`) covers Go
 distribution (`2.0.0b3`) carries v1 at `ratify_protocol` and v2 at
 `ratify_protocol.v2`, and its `protocol-v2` extra installs the v2 native
 extension `ratify-protocol-native-v2`. The v1 native extra
-`ratify-protocol-native` stays on the v1 line (`1.0.0a21`), and a Python
-install that stays on v1 pins `ratify-protocol==1.0.0a21`, the v1 maintenance
-release `v1.0.0-alpha.21`. Per-SDK v2 vector coverage is recorded in
+`ratify-protocol-native` stays on the v1 line (`1.0.0a22`), and a Python
+install that stays on v1 pins `ratify-protocol==1.0.0a22`, the v1 maintenance
+release `v1.0.0-alpha.22`. Per-SDK v2 vector coverage is recorded in
 [`V2_REFERENCE_COMPATIBILITY.md`](V2_REFERENCE_COMPATIBILITY.md).
 
 ### C / C++ SDK (shipped in v1.0.0-alpha.8)

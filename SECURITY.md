@@ -17,7 +17,8 @@ We commit to:
 
 | Version | Supported |
 |---|---|
-| `v1.0.0-alpha.*` | ⚠️ Active development; security fixes forward-ported |
+| `v2.0.0-beta.*` | ⚠️ Pre-release; security fixes ship in the next beta |
+| `v1.0.0-alpha.*` | ⚠️ Active development; security fixes ship from `release/v1` |
 | `< v1.0.0-alpha.1` | ❌ Not supported |
 
 Once v1.0.0 stable is released, the support policy will specify which major/minor versions receive backported security fixes.
@@ -26,7 +27,7 @@ Once v1.0.0 stable is released, the support policy will specify which major/mino
 
 - We follow a **90-day embargo** from the initial report to public disclosure as the default.
 - For actively-exploited vulnerabilities, we may shorten the embargo after coordinated patching.
-- The full coordinated advisory (CVE, scope, impact, mitigation) will be published in the `security/` directory of this repository and on our public advisories channel.
+- The coordinated advisory (scope, impact, affected and patched versions, mitigation) is published as a [GitHub Security Advisory](https://github.com/identities-ai/ratify-protocol/security/advisories) on this repository.
 
 ## Scope
 
@@ -53,6 +54,13 @@ Once v1.0.0 stable is released, the support policy will specify which major/mino
 | You find a way to produce canonical JSON bytes that differ from the Go reference for a valid v1 data model | **In scope — email us first.** Interop breaks trust. |
 | You notice the recommended challenge window is too long | **Not a vulnerability — open a GitHub issue or PR.** Policy discussion is public. |
 | You find a logic bug in an Identities AI-hosted service | **Email us with `[hosted-service]` in subject.** Separate from the protocol project. |
+
+## Published advisories
+
+| Advisory | Summary | Severity | Fixed in |
+|---|---|---|---|
+| [GHSA-pfr2-gj44-62v6](https://github.com/identities-ai/ratify-protocol/security/advisories/GHSA-pfr2-gj44-62v6) | v1 constraint evaluation failed open on non-finite `VerifierContext` values (NaN) in all SDKs | Medium | 1.0.0-alpha.22, 2.0.0-beta.3 |
+| [GHSA-3fq3-h97v-m92m](https://github.com/identities-ai/ratify-protocol/security/advisories/GHSA-3fq3-h97v-m92m) | TypeScript SDK: Ed25519 component check accepted a key-holder-crafted signature | Low | 1.0.0-alpha.22, 2.0.0-beta.3 |
 
 ## Hall of fame
 

@@ -313,14 +313,14 @@ for path in paths:
 
 # docs/V2_REFERENCE_COMPATIBILITY.md: only the per-SDK rows name the version
 # the tree is at. Its reference gate matrix records the version each gate was
-# run against, which is history and stays as written.
+# run against, which is history and stays as written. Within an SDK row every
+# backticked version is bumped, matching what check-release-sync.sh enforces;
+# unquoted versions in a row record history and stay as written.
 compat_path = "docs/V2_REFERENCE_COMPATIBILITY.md"
 compat = read(compat_path).split("\n")
 for i, line in enumerate(compat):
     if line.startswith("| ") and "| `sdks/" in line:
-        columns = line.split("|")
-        columns[2] = columns[2].replace(f"`{old_npm}`", f"`{npm_version}`").replace(f"`{old_pyv2}`", f"`{py_version}`")
-        compat[i] = "|".join(columns)
+        compat[i] = line.replace(f"`{old_npm}`", f"`{npm_version}`").replace(f"`{old_pyv2}`", f"`{py_version}`")
 write(compat_path, "\n".join(compat))
 PY
 }

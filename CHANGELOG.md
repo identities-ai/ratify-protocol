@@ -31,6 +31,8 @@ values must be reissued (see the Compatibility notes below). The fixture set gro
   twelve new shared vectors. SPEC §5.16 states the rule. Integrations that
   pass a negative amount (for example a refund) to `max_amount` now get
   `constraint_denied`.
+  ([GHSA-pfr2-gj44-62v6](https://github.com/identities-ai/ratify-protocol/security/advisories/GHSA-pfr2-gj44-62v6),
+  reported by Juan Carlos Isaza ([@isazajuancarlos](https://github.com/isazajuancarlos)).)
 - **Cross-SDK agreement (v1):** constraint floats are now written in the
   RFC 8785 number form (SPEC §6.1) by every SDK. Python wrote `1e-05` where
   Go and TypeScript write `0.00001`, Rust wrote `0.0000001` where they write

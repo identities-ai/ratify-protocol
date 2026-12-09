@@ -64,4 +64,8 @@ Once v1.0.0 stable is released, the support policy will specify which major/mino
 
 ## Hall of fame
 
-*Reporters who responsibly disclose verified vulnerabilities will be credited here (with consent) once the first advisory is published.*
+Reporters who responsibly disclose verified vulnerabilities are credited here, with their consent.
+
+| Reporter | Advisory |
+|---|---|
+| Juan Carlos Isaza ([@isazajuancarlos](https://github.com/isazajuancarlos)) | [GHSA-pfr2-gj44-62v6](https://github.com/identities-ai/ratify-protocol/security/advisories/GHSA-pfr2-gj44-62v6) |

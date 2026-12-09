@@ -45,7 +45,7 @@ dependencies = [
 # separate distribution so this package stays pure-Python: install it only if
 # you need the same seeds to yield the same identity across SDKs.
 native = [
-    "ratify-protocol-native==1.0.0a21",
+    "ratify-protocol-native==1.0.0a22",
 ]
 # Protocol v2 (import ratify_protocol.v2). Kept out of the base requirements
 # so a v1 install that resolves to this release keeps v1's requirements: the

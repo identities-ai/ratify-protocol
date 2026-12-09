@@ -41,7 +41,7 @@ JSON wire format. No blockchain. No bearer tokens. No central issuer. Open spec 
 - **Protocol v2** ([`SPEC-v2.md`](SPEC-v2.md)) is in beta (`2.0.0-beta.3`, a prerelease). It is not backward compatible with v1. Every SDK runs the full shared `testvectors/v2` corpus (26 vector files plus cross-SDK fixtures from all seven SDKs). Review so far is the project's own pre-release security review; external independent review and outside interoperability are gates for `2.0.0`, so v2 carries no production security claim yet.
 - **Protocol v1** ([`SPEC.md`](SPEC.md)) is alpha, validated by 151 canonical test vectors in every SDK. It remains available and pinned; v1 support terms will be announced with v2 `2.0.0`.
 
-Counts and feature descriptions in this README describe `main` (the development branch). Install commands pin the published releases: `2.0.0-beta.3` on the v2 line (Go, TypeScript, Rust, C/C++, and Python, whose `ratify-protocol` distribution carries v1 at `ratify_protocol` and v2 at `ratify_protocol.v2`), and `1.0.0a21` for a Python install that stays on v1. An unpinned `pip install ratify-protocol` or `cargo add ratify-protocol` resolves to the v2 beta, because every earlier release is a prerelease; npm's default stays on v1. [Releases](https://github.com/identities-ai/ratify-protocol/releases) lists each release's notes and exact fixture set. The v1 maintenance release is `v1.0.0-alpha.21`.
+Counts and feature descriptions in this README describe `main` (the development branch). Install commands pin the published releases: `2.0.0-beta.3` on the v2 line (Go, TypeScript, Rust, C/C++, and Python, whose `ratify-protocol` distribution carries v1 at `ratify_protocol` and v2 at `ratify_protocol.v2`), and `1.0.0a22` for a Python install that stays on v1. An unpinned `pip install ratify-protocol` or `cargo add ratify-protocol` resolves to the v2 beta, because every earlier release is a prerelease; npm's default stays on v1. [Releases](https://github.com/identities-ai/ratify-protocol/releases) lists each release's notes and exact fixture set. The v1 maintenance release is `v1.0.0-alpha.22`.
 
 Ratify Protocol™ and the Ratify logo are trademarks of Identities.AI, Inc. U.S. patent application pending.
 
@@ -91,11 +91,11 @@ HTTP and registry bindings, and the geo and speed constraints.
 
 | SDK | v2 install (prerelease) | v1 install |
 |---|---|---|
-| Go | `go get github.com/identities-ai/ratify-protocol/v2@v2.0.0-beta.3` | `go get github.com/identities-ai/ratify-protocol@v1.0.0-alpha.21` |
-| TypeScript | `npm install @identities-ai/ratify-protocol@2.0.0-beta.3` (dist-tag `next`; import `@identities-ai/ratify-protocol/v2`) | `npm install @identities-ai/ratify-protocol@1.0.0-alpha.21` |
-| Python | `pip install "ratify-protocol[protocol-v2]==2.0.0b3"` (import `ratify_protocol.v2`) | `pip install ratify-protocol==1.0.0a21` |
-| Rust | `cargo add ratify-protocol@2.0.0-beta.3` (module `ratify_protocol::v2`) | `ratify-protocol = "=1.0.0-alpha.21"` |
-| C/C++ | `ratify-c` 2.0.0-beta.3 release archive (`ratify_v2_*` ABI in `ratify.h`), or build `sdks/c` | the `1.0.0-alpha.21` release archive |
+| Go | `go get github.com/identities-ai/ratify-protocol/v2@v2.0.0-beta.3` | `go get github.com/identities-ai/ratify-protocol@v1.0.0-alpha.22` |
+| TypeScript | `npm install @identities-ai/ratify-protocol@2.0.0-beta.3` (dist-tag `next`; import `@identities-ai/ratify-protocol/v2`) | `npm install @identities-ai/ratify-protocol@1.0.0-alpha.22` |
+| Python | `pip install "ratify-protocol[protocol-v2]==2.0.0b3"` (import `ratify_protocol.v2`) | `pip install ratify-protocol==1.0.0a22` |
+| Rust | `cargo add ratify-protocol@2.0.0-beta.3` (module `ratify_protocol::v2`) | `ratify-protocol = "=1.0.0-alpha.22"` |
+| C/C++ | `ratify-c` 2.0.0-beta.3 release archive (`ratify_v2_*` ABI in `ratify.h`), or build `sdks/c` | the `1.0.0-alpha.22` release archive |
 | Swift (iOS 17+, macOS 14+) | Add `https://github.com/identities-ai/ratify-protocol.git` in SwiftPM at exact version `2.0.0-beta.3`; select `RatifyProtocol` | Protocol v2 only |
 | Kotlin (Android API 28+) | `implementation("com.ratifyprotocol:ratify-protocol:2.0.0-beta.3")` from Maven Central | Protocol v2 only |
 
@@ -260,7 +260,7 @@ The v2 line uses the `/v2` module path. The v1 module path is unchanged, and
 its latest published tag stays installable:
 
 ```bash
-go get github.com/identities-ai/ratify-protocol@v1.0.0-alpha.21
+go get github.com/identities-ai/ratify-protocol@v1.0.0-alpha.22
 ```
 
 ### TypeScript
@@ -284,7 +284,7 @@ npm install @identities-ai/ratify-protocol@2.0.0-beta.3
 ### Python
 
 ```bash
-pip install ratify-protocol==1.0.0a21
+pip install ratify-protocol==1.0.0a22
 ```
 
 Protocol v2 is part of the same distribution. It imports as
@@ -298,7 +298,7 @@ pip install "ratify-protocol[protocol-v2]==2.0.0b3"
 The base install keeps v1's requirements and `import ratify_protocol` is the
 unchanged v1 API. Every published version of the package is a prerelease, so
 pip picks `2.0.0b3` for an install or upgrade without a pin; to stay on the
-v1 release line, pin `ratify-protocol<2` or `ratify-protocol==1.0.0a21`.
+v1 release line, pin `ratify-protocol<2` or `ratify-protocol==1.0.0a22`.
 
 Or to run the conformance suite yourself:
 
@@ -316,7 +316,7 @@ pytest
 cargo add ratify-protocol@2.0.0-beta.3
 ```
 
-To stay on v1, pin the published crate exactly: `ratify-protocol = "=1.0.0-alpha.21"`.
+To stay on v1, pin the published crate exactly: `ratify-protocol = "=1.0.0-alpha.22"`.
 
 Or to run the conformance suite yourself:
 
@@ -514,7 +514,7 @@ The 151 fixtures in `testvectors/v1/` are the canonical Protocol v1 conformance 
 |---|---|---|---|
 | `github.com/identities-ai/ratify-protocol/v2` | Go | ✅ 151/151 v1; full `testvectors/v2` | `go get github.com/identities-ai/ratify-protocol/v2@v2.0.0-beta.3` |
 | `@identities-ai/ratify-protocol` | TypeScript | ✅ 151/151 v1; full `testvectors/v2` | `npm install @identities-ai/ratify-protocol@2.0.0-beta.3` (an unpinned install resolves to v1) |
-| `ratify-protocol` | Python | ✅ 151/151 v1; full `testvectors/v2` (`ratify_protocol.v2`) | `pip install "ratify-protocol[protocol-v2]==2.0.0b3"` (v1 only: `pip install ratify-protocol==1.0.0a21`) |
+| `ratify-protocol` | Python | ✅ 151/151 v1; full `testvectors/v2` (`ratify_protocol.v2`) | `pip install "ratify-protocol[protocol-v2]==2.0.0b3"` (v1 only: `pip install ratify-protocol==1.0.0a22`) |
 | `ratify-protocol` | Rust | ✅ 151/151 v1; full `testvectors/v2` | `cargo add ratify-protocol@2.0.0-beta.3` |
 | `sdks/c/` (`libratify_c`) | C / C++ | ✅ full v1 C ABI conformance; full `testvectors/v2` through the `ratify_v2_*` ABI, including the stateful verifier (also run on armv7 Linux) | pre-built archives or build from source: `sdks/c/` (Apache-2.0) |
 | [`RatifyProtocol`](sdks/swift/README.md) (iOS, macOS) | Swift | Full shared corpus and seven cross-SDK fixtures | SwiftPM package from this repository at exact version `2.0.0-beta.3` |
